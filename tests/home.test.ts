@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {legacyInstitutionalState as institutionalState} from './helpers/legacy-team.ts';
 import {panelAgenda,homeWork} from '../shared/home.ts';
 import {dateInBA,weekStart} from '../shared/model.ts';
-import {selectTasks} from '../shared/views.ts';
+import {myTaskFilters,selectTasks} from '../shared/views.ts';
 import {readQuery} from '../server/read-queries.ts';
 import {calendarFollowups} from '../shared/calendar.ts';
 import type {TeamEvent} from '../shared/calendar.ts';
@@ -99,4 +99,43 @@ test('Las prioritarias se ordenan globalmente antes de paginar sin modificar dat
  assert.equal(first.total,60);assert.equal(first.rows[0].id,'paged-0');assert.equal(first.rows.length,50);assert.equal(second.rows.length,10);assert.equal(new Set([...first.rows,...second.rows].map(row=>row.id)).size,60);assert.equal(direct,0);assert.deepEqual(state,before);
  const ordered=selectTasks(state,{owner:'persona05',state:'open',due:'',independent:false,sort:'priority'},today);assert.equal(ordered[0].id,'paged-0');
  state.data.tasks[2].panelPriority=undefined;state.data.commitments.push({id:'priority',version:1,taskId:'paged-2',ownerId:'persona05',weekId:week,isPriority:true});assert.ok(selectTasks(state,{owner:'persona05',state:'open',due:'',independent:false,sort:'priority'},today).slice(0,2).some(row=>row.id==='paged-2'));
+});
+
+test('Mis tareas reúne las propias y las de la semana, con pendientes anteriores y finalizadas',()=>{
+ const state=fixture(),today='2026-11-29',actorId='persona05';
+ const shared=(id:string,fields:Partial<Row>)=>({
+  id,version:1,title:id,ownerId:'persona01',collaborators:[actorId],status:'Pendiente',...fields
+ });
+ state.data.tasks.push(
+  shared('atrasada',{dueDate:'2026-11-26'}),
+  shared('vence esta semana',{dueDate:today}),
+  shared('compartida sin semana',{}),
+  shared('compartida finalizada',{dueDate:'2026-11-26',status:'Terminada',completedAt:today+'T14:00:00Z'}),
+  shared('compartida archivada',{dueDate:today,archived:true})
+ );
+ const mine=myTaskFilters(),ids=(filters=mine)=>selectTasks(state,filters,today,actorId).map(row=>row.id);
+ const pending=ids();
+ assert.deepEqual([...pending].sort(),['atrasada','con-fecha','sin-fecha','vence esta semana']);
+ assert.ok(pending.indexOf('atrasada')<pending.indexOf('sin-fecha'));
+ assert.deepEqual(ids({...mine,state:'Terminada'}).sort(),['compartida finalizada','terminada']);
+ assert.deepEqual(ids({...mine,q:'atrasada'}),['atrasada']);
+ assert.deepEqual(ids({...mine,mine:false,owner:actorId}).sort(),['con-fecha','sin-fecha']);
+});
+
+test('La consulta paginada de Mis tareas usa el usuario autenticado y funciona con otros órdenes',async()=>{
+ const state=fixture(),actor=state.data.members.find(row=>row.id==='persona05')!;
+ state.data.tasks=[
+  {id:'own',version:1,title:'A. Propia',ownerId:actor.id,status:'Pendiente'},
+  {id:'shared',version:1,title:'B. Colaboración',ownerId:'persona01',collaborators:[actor.id],status:'Pendiente',dueDate:dateInBA()},
+  {id:'other',version:1,title:'C. Ajena',ownerId:'persona01',status:'Pendiente'}
+ ];
+ const store={load:async()=>structuredClone(state),create:async()=>{},save:async()=>true,
+  records:async()=>{throw Error('Mis tareas debe resolver la semana antes de paginar.');}};
+ const query=(offset:number)=>new Request('https://du.example/api/records?'+new URLSearchParams({
+  entity:'tasks',limit:'1',offset:String(offset),filters:JSON.stringify({...myTaskFilters(),sort:'title'})
+ }));
+ const first=await (await readQuery(query(0),store,state.workspaceId,actor))!.json();
+ const second=await (await readQuery(query(1),store,state.workspaceId,actor))!.json();
+ assert.equal(first.total,2);
+ assert.deepEqual([...first.rows,...second.rows].map(row=>row.id),['own','shared']);
 });
