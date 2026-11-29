@@ -174,3 +174,20 @@ test('Los pendientes siguen en la semana siguiente con la misma tarea y respetan
  assert.deepEqual(carried(bumped),['due']);
  assert.ok(!carried(bumped,'2026-12-07','2026-12-06').includes(normal.id));
 });
+
+test('La fecha elegida al finalizar determina la semana y la auditoría registra cuándo se guardó',()=>{
+ const state=fixture(),at=new Date('2026-11-29T03:05:00Z');
+ const finish=(completedOn?:string)=>execute(state,owner,{
+  id:'finish-date',kind:'transition_task',entityId:'normal',expectedVersion:1,
+  data:{status:'Terminada',note:'Entrega de prueba',completedOn}
+ },at).state;
+ const previous=finish('2026-11-28'),task=previous.data.tasks.find(row=>row.id==='normal')!;
+ assert.equal(dateInBA(new Date(task.completedAt)),'2026-11-28');
+ assert.ok(weeklyTasks(previous,'2026-11-23',owner,'2026-11-29').selected.some(row=>row.task.id===task.id));
+ assert.ok(!weeklyTasks(previous,'2026-11-30',owner,'2026-11-29').selected.some(row=>row.task.id===task.id));
+ assert.equal(previous.audit.find(event=>event.entityId===task.id)?.at,at.toISOString());
+ assert.equal(finish().data.tasks.find(row=>row.id===task.id)?.completedAt,at.toISOString());
+ assert.equal(finish('2026-11-29').data.tasks.find(row=>row.id===task.id)?.completedAt,at.toISOString());
+ assert.throws(()=>finish('2026-11-30'),/posterior a hoy/);
+ assert.throws(()=>finish('2026-11-31'),/fecha válida/);
+});
