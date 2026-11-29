@@ -1,7 +1,8 @@
-import {addDays,normalize,weekStart} from './model.ts';
+import {addDays,normalize,weekBounds,weekStart} from './model.ts';
 import type {Row,State} from './model.ts';
 import {panelPriority} from './task-priority.ts';
 import {weeklyTasks} from './weekly-tasks.ts';
+import {meetingPeriods} from './meetings.ts';
 import {workSearchText,workBlockers} from './work.ts';
 
 export type TaskFilters={owner:string;state:string;due:string;independent:boolean;mine?:boolean;q?:string;archived?:boolean;sort?:string;relationship?:string;parent?:string};
@@ -28,15 +29,16 @@ export function selectTasks(state:State,filters:TaskFilters,today:string,actorId
  if(filters.sort==='due')return rows.sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||a.title.localeCompare(b.title));
  return rows.sort(recent);
 }
-/** The automatic view only opens a meeting for this week and next; history is explicitly selected. */
-export function preferredMeeting(meetings:Row[],today:string){
- const current=weekStart(today),next=addDays(current,7);
+/** Select the open meeting for the reviewed and planned weeks. */
+export function preferredMeeting(meetings:Row[],today:string,planningWeek=weekStart(today)){
+ const reviewWeek=addDays(planningWeek,-7);
+ const reference=planningWeek===weekStart(today)?today:weekBounds(planningWeek).start;
  return meetings.filter(m=>{
   if(m.calendarEventKey||['Cerrada','Cancelada'].includes(m.status))return false;
-  const review=m.weekId||weekStart(m.date.slice(0,10)),planning=m.planningWeekId||addDays(review,7);
-  return review===current&&planning===next;
+  const {weekId,planningWeekId}=meetingPeriods(m);
+  return weekId===reviewWeek&&planningWeekId===planningWeek;
  }).sort((a,b)=>{
-  const upcoming=(m:Row)=>m.date.slice(0,10)>=today;
+  const upcoming=(m:Row)=>m.date.slice(0,10)>=reference;
   return Number(upcoming(b))-Number(upcoming(a))||(upcoming(a)?a.date.localeCompare(b.date):b.date.localeCompare(a.date));
  })[0]?.id??'';
 }

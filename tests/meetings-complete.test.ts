@@ -72,6 +72,21 @@ test('La reunión reúne tareas seleccionadas y completadas sin exigir ni crear 
  const rows=meetingWorkRows(meetingWeekWork(s,week,'2026-10-21'),'persona05');
  assert.equal(rows.filter(row=>row.task?.id==='done').length,1);assert.equal(rows.find(row=>row.task?.id==='done')!.commitment?.id,'advance');
 });
+test('La revisión incluye lo pendiente al cierre aunque se haya terminado en esta semana',()=>{
+ const s=seed(now),week='2026-11-23',today='2026-11-29';
+ s.data.commitments=[];s.data.plans=[];
+ s.data.tasks=[
+  {id:'on-time',version:1,title:'Terminada antes del cambio de semana',ownerId:'persona05',status:'Terminada',completedAt:'2026-11-29T02:59:59Z'},
+  {id:'late',version:1,title:'Terminada después del cambio de semana',ownerId:'persona05',status:'Terminada',dueDate:'2026-11-28',completedAt:'2026-11-29T03:00:00Z'},
+  {id:'priority',version:1,title:'Prioridad anterior sin compromiso',ownerId:'persona05',status:'Pendiente',createdAt:'2026-11-25T15:00:00Z',panelPriority:true},
+  {id:'new-priority',version:1,title:'Prioridad nueva',ownerId:'persona05',status:'Pendiente',createdAt:'2026-11-29T03:00:00Z',panelPriority:true}
+ ];
+ const before=structuredClone(s);
+ const rows=meetingWorkRows(meetingWeekWork(s,week,today,true),'persona05');
+ assert.deepEqual(rows.map(row=>row.task?.id).sort(),['late','on-time','priority']);
+ assert.equal(rows.find(row=>row.task?.id==='late')?.task?.completedAt,'2026-11-29T03:00:00Z');
+ assert.deepEqual(s,before);
+});
 test('Cerrar la reunión conserva también las completadas sin plan y no toma datos actuales para un período cerrado',()=>{
  let s=seed(now);s.data.commitments=[];s.data.plans=[];s.data.tasks=[{id:'done',version:1,title:'Entrega original',ownerId:'persona05',status:'Terminada',completedAt:now.toISOString(),panelPriority:false}];
  const meeting=s.data.meetings[0];s=call(s,'close_meeting',{minutes:'Revisión completa'},undefined,meeting.id,meeting.version).state;
