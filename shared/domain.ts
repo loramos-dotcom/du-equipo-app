@@ -15,7 +15,7 @@ import {mayPrioritize} from './project-portfolios.ts';
 import {effectiveArea,overlaps} from './structure.ts';
 import {meetingSegments,meetingMinutes,meetingWeekWork} from './meetings.ts';
 import {isManagementProject,projectContexts,referencedProjects} from './project-context.ts';
-import {collections,taskStatuses,outcomes,capacities,deliveryStatuses,addDays,weekStart,dateInBA,normalize} from './model.ts';
+import {collections,taskStatuses,outcomes,capacities,deliveryStatuses,addDays,weekStart,weekBounds,dateInBA,normalize} from './model.ts';
 import type {State,Row,Collection,Command} from './model.ts';
 import {deletionImpactKey,deletionPlan,mayDelete,partitionDeleted,trashSummaries} from './deletion.ts';
 import type {Deletable,Detachment} from './deletion.ts';
@@ -66,7 +66,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  const taskEditor=(t:Row)=>coord||t.ownerId===actorId||!!(t.projectId&&get('projects',t.projectId).leadId===actorId);
  const areaEditor=(original:Row)=>{const ar=effectiveArea(s,original,today);return coord||ar.leadId===actorId||(ar.substitutes??[]).includes(actorId);};
  const newRow=(c:Collection,v:Record<string,any>,id:string=crypto.randomUUID()):Row=>{const r:Row={...v,id,version:1,createdAt:at,updatedAt:at,updatedBy:actorId};d[c].push(r);return r;};
- const ensureWeek=(start:string)=>{validDate(start,'Fecha de inicio de la semana',true);if(weekStart(start)!==start)fail('Elegí un período que comience el lunes.');let w=d.weeks.find(x=>x.id===start);if(!w)w=newRow('weeks',{start,status:'Abierta',closeVersion:0},start);return w;};
+ const ensureWeek=(weekId:string)=>{validDate(weekId,'Semana',true);if(weekStart(weekId)!==weekId)fail('Seleccioná una semana válida.');let w=d.weeks.find(x=>x.id===weekId);if(!w)w=newRow('weeks',{start:weekBounds(weekId).start,status:'Abierta',closeVersion:0},weekId);return w;};
  const openWeek=(id:string)=>{const w=ensureWeek(id);if(w.status==='Cerrada')fail('La semana está cerrada. Coordinación debe reabrirla con motivo.');return w;};
  const ensurePlan=(weekId:string,ownerId:string)=>{let p=d.plans.find(x=>x.weekId===weekId&&x.ownerId===ownerId);if(!p)p=newRow('plans',{weekId,ownerId,status:'Borrador',capacity:'Sin informar',capacityNote:''},`${weekId}:${ownerId}`);return p;};
  const snapshot=(kind:'plan'|'week'|'meeting',targetId:string,payload:any,ver:number)=>{s.snapshots.push({id:crypto.randomUUID(),kind,targetId,version:ver,at,actorId,reason:a.reason??'',payload:structuredClone(payload?.projects?{...payload,projects:[...payload.projects,...externalProjects],...(payload.areas?{areas:payload.areas.map((ar:Row)=>effectiveArea(s,ar,today)),areaAssignments:d.areaAssignments}: {})}:payload)});};
@@ -97,7 +97,8 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  const taskRefs=(t:Row,template?:Row)=>{const previous=input.data.tasks.find(row=>row.id===t.id);executionRefs(t,previous);if(taskProjectRequired(s)&&!t.projectId)fail('Elegí un proyecto para la tarea.');t.collaborators=taskCollaborators(t.ownerId,t.collaborators??[]);activeMember(t.ownerId);for(const id of t.collaborators??[])activeMember(id);if(t.projectId){const p=get('projects',t.projectId);if(p.status!=='Activo'&&p.status!=='En preparación'&&!(coord&&a.reason))fail('El proyecto está pausado o cerrado. Reactivalo o indicá una justificación.');checkProjectAssignees(t,p,previous??template);}if(t.milestoneId){const m=get('milestones',t.milestoneId);if(!t.projectId||m.projectId!==t.projectId)fail('El hito debe pertenecer al mismo proyecto de la tarea.');}if(t.requiresValidation){if(!t.validatorId)fail('Seleccioná quién debe validar la tarea.');activeMember(t.validatorId);if(t.validatorId===t.ownerId)fail('El validador debe ser una persona diferente del responsable.');}};
  const addCommitment=(taskId:string,weekId:string,result:string,priority:boolean,targetDate?:string)=>{
   openWeek(weekId);const task=get('tasks',taskId);own(task.ownerId);if(terminals.includes(task.status))fail('Una tarea cerrada no se incorpora como compromiso.');required(result,'Resultado semanal');
-  if(targetDate&&(targetDate<weekId||targetDate>=addDays(weekId,7)))fail('La fecha del compromiso debe pertenecer a la semana.');
+  const {start,end}=weekBounds(weekId);
+  if(targetDate&&(targetDate<start||targetDate>=end))fail('La fecha del compromiso debe pertenecer a la semana.');
   const plan=ensurePlan(weekId,task.ownerId);if(d.commitments.some(c=>c.taskId===taskId&&c.weekId===weekId))fail('Esta tarea ya tiene un compromiso en esa semana.',409);
   if(priority&&d.commitments.filter(c=>c.weekId===weekId&&c.ownerId===task.ownerId&&c.isPriority).length>=s.settings.priorityLimit)reason();
   invalidateReady(weekId,task.ownerId);return newRow('commitments',{taskId,weekId,ownerId:task.ownerId,originalOwnerId:task.ownerId,result,targetDate:targetDate||null,isPriority:priority,category:plan.confirmedAt?'Incorporada durante la semana':'Prevista',progress:'',outcome:null,outcomeNote:'',transferPending:false});
@@ -158,7 +159,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   if(a.pause&&t.status!=='En espera'){delete a.followupKey;transition(t,'En espera',title);}t.followupRevision=(t.followupRevision??0)+1;result={id:t.id};break;
  }
  case 'record_pilot_cycle':{
-  checkCoord();const w=get('weeks',a.weekId),meeting=get('meetings',a.meetingId);if(w.status!=='Cerrada'||meeting.status!=='Cerrada'||meeting.weekId!==w.id||addDays(w.id,6)>today)fail('El ciclo debe corresponder a una semana completa cerrada, con su minuta cerrada.');
+  checkCoord();const w=get('weeks',a.weekId),meeting=get('meetings',a.meetingId);if(w.status!=='Cerrada'||meeting.status!=='Cerrada'||meeting.weekId!==w.id||addDays(weekBounds(w.id).end,-1)>today)fail('El ciclo debe corresponder a una semana completa cerrada, con su minuta cerrada.');
   if(a.confirmedObserved!==true)fail('Confirmá que el equipo realizó y observó este ciclo.');if(!Array.isArray(a.participants)||!a.participants.length)fail('Indicá quiénes participaron del ensayo.');for(const id of a.participants)get('members',id);
   const taskCreateSeconds=Number(a.taskCreateSeconds),statusActions=Number(a.statusActions);if(!Number.isFinite(taskCreateSeconds)||taskCreateSeconds<0||!Number.isInteger(statusActions)||statusActions<0)fail('Registrá mediciones válidas, sin valores negativos.');
   if(!['Conforme','Con observaciones'].includes(a.result))fail('Indicá el resultado de la revisión.');required(a.observations,'Observaciones del ciclo');if(a.evidence){let url;try{url=new URL(a.evidence);}catch{fail('La evidencia debe ser un enlace válido.');}if(!['https:','http:'].includes(url!.protocol))fail('La evidencia debe ser un enlace web.');}
@@ -413,7 +414,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   const current=d.plans.find(p=>p.weekId===a.weekId&&p.ownerId===task.ownerId);
   if(a.planVersion!==(current?.version??null))fail('El plan cambió. Actualizá la semana antes de mover la tarea.',409);
   if(!a.selected&&d.commitments.some(c=>c.taskId===task.id&&c.weekId===a.weekId))fail('Esta tarea tiene un avance acordado. Reprogramá su compromiso para moverlo a otra semana.');
-  const defaults=weeklyTasks(s,a.weekId,task.ownerId,today).selected.map(row=>[row.task.id,true]);
+  const defaults=weeklyTasks(s,a.weekId,task.ownerId,today).selected.filter(row=>!row.carried).map(row=>[row.task.id,true]);
   const plan=invalidateReady(a.weekId,task.ownerId);
   plan.taskSelections={...Object.fromEntries(defaults),...plan.taskSelections,[task.id]:a.selected};
   result={id:task.id,weekId:a.weekId,selected:a.selected};break;
@@ -426,7 +427,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  }
  case 'acknowledge_transfer':{const c=get('commitments',command.entityId!);version(c);closed(c);if(actorId!==c.ownerId)fail('El nuevo responsable debe reconocer el compromiso.',403);c.transferPending=false;c.acknowledgedAt=at;break;}
  case 'confirm_plan':{
-  openWeek(a.weekId);activeMember(a.ownerId);own(a.ownerId);const p=ensurePlan(a.weekId,a.ownerId);if(p.confirmedAt)fail('El plan ya fue confirmado.');const cs=d.commitments.filter(c=>c.weekId===a.weekId&&c.ownerId===a.ownerId);if(cs.some(c=>c.transferPending))fail('Reconocé los compromisos transferidos antes de confirmar.');const ids=weeklyTasks(s,a.weekId,a.ownerId,today).selected.map(row=>row.task.id);p.taskSelections={...p.taskSelections,...Object.fromEntries(ids.map(id=>[id,true]))};snapshot('plan',p.id,{plan:p,commitments:cs,weekTaskIds:{[a.ownerId]:ids},tasks:workSnapshotRows(d.tasks,[...ids,...cs.map(c=>c.taskId)]),member:get('members',p.ownerId)},1);p.status='Confirmada';p.confirmedAt=at;break;
+  openWeek(a.weekId);activeMember(a.ownerId);own(a.ownerId);const p=ensurePlan(a.weekId,a.ownerId);if(p.confirmedAt)fail('El plan ya fue confirmado.');const cs=d.commitments.filter(c=>c.weekId===a.weekId&&c.ownerId===a.ownerId);if(cs.some(c=>c.transferPending))fail('Reconocé los compromisos transferidos antes de confirmar.');const selected=weeklyTasks(s,a.weekId,a.ownerId,today).selected,ids=selected.map(row=>row.task.id);p.taskSelections={...p.taskSelections,...Object.fromEntries(selected.filter(row=>!row.carried).map(row=>[row.task.id,true]))};snapshot('plan',p.id,{plan:p,commitments:cs,weekTaskIds:{[a.ownerId]:ids},carriedWeekTaskIds:{[a.ownerId]:selected.filter(row=>row.carried).map(row=>row.task.id)},tasks:workSnapshotRows(d.tasks,[...ids,...cs.map(c=>c.taskId)]),member:get('members',p.ownerId)},1);p.status='Confirmada';p.confirmedAt=at;break;
  }
  case 'capacity':{openWeek(a.weekId);own(a.ownerId);if(!capacities.includes(a.capacity))fail('Señal de capacidad inválida.');const p=ensurePlan(a.weekId,a.ownerId);p.capacity=a.capacity;p.capacityNote=a.note??'';break;}
  case 'ready_plan':{openWeek(a.weekId);own(a.ownerId);const p=ensurePlan(a.weekId,a.ownerId);if(d.commitments.some(c=>c.weekId===a.weekId&&c.ownerId===a.ownerId&&!c.outcome))fail('Completá una propuesta de resultado para cada compromiso.');p.status='Lista para revisar';p.readyAt=at;break;}
@@ -435,8 +436,10 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  }
  case 'close_week':{
   checkCoord();const w=ensureWeek(a.weekId);if(w.status==='Cerrada'){result={version:w.closeVersion};break;}version(w);const cs=d.commitments.filter(c=>c.weekId===w.id);if(cs.some(c=>!c.outcome)){if(!a.allowMissing)fail('Hay compromisos sin resultado. Revisalos o cerralos como Sin actualización con motivo.');reason();cs.filter(c=>!c.outcome).forEach(c=>{c.outcome='Sin actualización';c.outcomeNote=a.reason;});}
-  const weekTaskIds=Object.fromEntries(d.members.map(member=>[member.id,weeklyTasks(s,w.id,member.id,today).selected.map(row=>row.task.id)]));
-  w.closeVersion++;w.status='Cerrada';w.closedAt=at;const payload={week:w,commitments:cs,weekTaskIds,plans:d.plans.filter(p=>p.weekId===w.id),tasks:workSnapshotRows(d.tasks,[...cs.map(c=>c.taskId),...Object.values(weekTaskIds).flat()]),members:d.members,areas:d.areas,projects:d.projects};snapshot('week',w.id,payload,w.closeVersion);result={version:w.closeVersion};break;
+  const weeklyRows=d.members.map(member=>({id:member.id,selected:weeklyTasks(s,w.id,member.id,today).selected}));
+  const weekTaskIds=Object.fromEntries(weeklyRows.map(({id,selected})=>[id,selected.map(row=>row.task.id)]));
+  const carriedWeekTaskIds=Object.fromEntries(weeklyRows.map(({id,selected})=>[id,selected.filter(row=>row.carried).map(row=>row.task.id)]));
+  w.closeVersion++;w.status='Cerrada';w.closedAt=at;const payload={week:w,commitments:cs,weekTaskIds,carriedWeekTaskIds,plans:d.plans.filter(p=>p.weekId===w.id),tasks:workSnapshotRows(d.tasks,[...cs.map(c=>c.taskId),...Object.values(weekTaskIds).flat()]),members:d.members,areas:d.areas,projects:d.projects};snapshot('week',w.id,payload,w.closeVersion);result={version:w.closeVersion};break;
  }
  case 'reopen_week':{checkCoord();const w=get('weeks',a.weekId);version(w);reason();if(w.status!=='Cerrada')fail('La semana ya está abierta.');w.status='Abierta';w.reopenReason=a.reason;break;}
  case 'issue_status':{const i=get('issues',command.entityId!);version(i);if(!coord&&i.ownerId!==actorId)fail('Solo el responsable puede actualizar la incidencia.',403);if(['Resuelta','Descartada'].includes(a.status))required(a.note,'Resolución o motivo');if(['Resuelta','Descartada'].includes(i.status))reason();if(!['Abierta','En tratamiento','Resuelta','Descartada'].includes(a.status))fail('Estado inválido.');i.status=a.status;i.resolutionNote=a.note??'';break;}
@@ -504,7 +507,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  case 'sync_board_preparation':{
   if(actorId!=='system:daily'||!execution?.boardEvents||!execution.boardProjectId)fail('Acción reservada al calendario compartido.',403);
   const project=get('projects',execution!.boardProjectId!);
-  const nextWeek=addDays(weekStart(today),7),end=addDays(nextWeek,7);
+  const {start:nextWeek,end}=weekBounds(addDays(weekStart(today),7));
   const skipped=new Set([...(s.ledger?.purgedBoardTasks??[]),...deleted.tasks.map(task=>task.id),...purgedTasks.map(task=>(task as Row).id)]);
   const boards=boardMeetings(execution!.boardEvents!,d.areas.map(area=>effectiveArea(s,area,today)),d.members);
   let created=0,updated=0;
@@ -535,7 +538,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   let created=0;
   for(const r of d.recurrences.filter(row=>row.active)){
    const count=d.tasks.length;
-   const start=r.generateOnDate?today:weekStart(today);
+   const start=r.generateOnDate?today:weekBounds(weekStart(today)).start;
    const end=r.generateOnDate?today:addDays(start,13);
    const alreadyGenerated=(date:string)=>[...d.tasks,...deleted.tasks,...purgedTasks].some(task=>task.recurrenceId===r.id&&task.occurrenceDate===date);
    try{
@@ -615,5 +618,5 @@ export function publicState(s:State,actorId:string){
  }
  output.data.members=output.data.members.map(m=>{const {authUserId,activatedAt,...visible}=m;return visible;});return output;
 }
-export function minutesText(s:State,meeting:Row){const selected=meetingMinutes(s,meeting);const names=meeting.attendees.map((id:string)=>s.data.members.find(m=>m.id===id)?.name).filter(Boolean).join(', ');const agenda=s.data.agenda.filter(a=>a.meetingId===meeting.id),decisions=s.data.decisions.filter(a=>a.meetingId===meeting.id);return `${meeting.title}\nFecha: ${meeting.date.replace('T',' ')}\nPeríodo revisado: ${meeting.weekId} al ${addDays(meeting.weekId,6)}\nPróxima planificación: ${meeting.planningWeekId}\nParticipantes: ${names}${selected.presence}\n\nPRIORIDADES DEL EQUIPO\n${(meeting.teamPriorities??[]).map((p:any,i:number)=>(i+1)+'. '+p.text).join('\n')||'Sin prioridades registradas.'}\n\nAVANCES SELECCIONADOS\n${selected.advances||'Sin avances seleccionados.'}\n\nPRÓXIMOS COMPROMISOS\n${selected.commitments||'Sin compromisos seleccionados.'}\n\nTEMAS TRATADOS\n${agenda.filter(a=>a.status==='Tratado').map(a=>'• '+a.title).join('\n')||'Sin temas marcados como tratados.'}\n\nACUERDOS\n${decisions.map((a,i)=>`${i+1}. ${a.text}\nResponsable: ${s.data.members.find(m=>m.id===a.ownerId)?.name} · Seguimiento: ${a.followUpDate??'Informativo'} · ${a.status}`).join('\n\n')||'Sin acuerdos registrados.'}\n\nTEMAS POSPUESTOS Y PENDIENTES\n${agenda.filter(a=>a.status!=='Tratado').map(a=>`• ${a.title} · ${a.status}${a.nextReviewDate?' · Próxima revisión: '+a.nextReviewDate:''}`).join('\n')||'Sin pendientes.'}`;}
+export function minutesText(s:State,meeting:Row){const {start,end}=weekBounds(meeting.weekId);const selected=meetingMinutes(s,meeting);const names=meeting.attendees.map((id:string)=>s.data.members.find(m=>m.id===id)?.name).filter(Boolean).join(', ');const agenda=s.data.agenda.filter(a=>a.meetingId===meeting.id),decisions=s.data.decisions.filter(a=>a.meetingId===meeting.id);return `${meeting.title}\nFecha: ${meeting.date.replace('T',' ')}\nPeríodo revisado: ${start} al ${addDays(end,-1)}\nPróxima planificación: ${weekBounds(meeting.planningWeekId).start}\nParticipantes: ${names}${selected.presence}\n\nPRIORIDADES DEL EQUIPO\n${(meeting.teamPriorities??[]).map((p:any,i:number)=>(i+1)+'. '+p.text).join('\n')||'Sin prioridades registradas.'}\n\nAVANCES SELECCIONADOS\n${selected.advances||'Sin avances seleccionados.'}\n\nPRÓXIMOS COMPROMISOS\n${selected.commitments||'Sin compromisos seleccionados.'}\n\nTEMAS TRATADOS\n${agenda.filter(a=>a.status==='Tratado').map(a=>'• '+a.title).join('\n')||'Sin temas marcados como tratados.'}\n\nACUERDOS\n${decisions.map((a,i)=>`${i+1}. ${a.text}\nResponsable: ${s.data.members.find(m=>m.id===a.ownerId)?.name} · Seguimiento: ${a.followUpDate??'Informativo'} · ${a.status}`).join('\n\n')||'Sin acuerdos registrados.'}\n\nTEMAS POSPUESTOS Y PENDIENTES\n${agenda.filter(a=>a.status!=='Tratado').map(a=>`• ${a.title} · ${a.status}${a.nextReviewDate?' · Próxima revisión: '+a.nextReviewDate:''}`).join('\n')||'Sin pendientes.'}`;}
 

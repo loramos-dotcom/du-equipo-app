@@ -7,7 +7,7 @@ import {boardAreaId} from '../shared/board-followups.ts';
 import {primaryBoardEvents,primaryCalendar,reconcileBoardPreparation} from './board-preparation.ts';
 import type {CalendarChoice,TeamEvent} from '../shared/calendar.ts';
 import type {VerifiedIdentity} from '../shared/team.ts';
-import {addDays,dateInBA,weekStart} from '../shared/model.ts';
+import {addDays,dateInBA,weekBounds,weekStart} from '../shared/model.ts';
 import type {Row} from '../shared/model.ts';
 import type {Store} from './api.ts';
 
@@ -95,7 +95,7 @@ export async function calendarRequest(request:Request,identity:VerifiedIdentity,
  const access=store.loadAccess?await store.loadAccess(workspace):await store.load(workspace);if(!access)throw Error('calendar-workspace');const members=access.data.members;
  if(url.pathname==='/api/calendar/events'){
   const connections=(await store.listCalendars(workspace)).filter(c=>members.some(m=>m.active&&m.id===c.memberId&&m.email?.toLowerCase()===c.email.toLowerCase()));
-  const week=weekStart(dateInBA()),nextWeek=addDays(week,7);
+  const {start:week,end:nextWeek}=weekBounds(weekStart(dateInBA()));
   const boardEvents=connections.flatMap(c=>primaryBoardEvents(c).flatMap(event=>{
    const day=calendarDay(event.start,event.allDay);
    return day>=week&&day<nextWeek?[{calendarOwnerId:c.memberId,event}]:[];

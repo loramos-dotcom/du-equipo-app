@@ -1,6 +1,6 @@
 import {calendarDay} from './calendar.ts';
 import type {TeamEvent} from './calendar.ts';
-import {addDays,normalize} from './model.ts';
+import {weekBounds,normalize} from './model.ts';
 import type {Row} from './model.ts';
 
 export type SharedBoardEvent={event:TeamEvent;calendarOwnerId:string};
@@ -36,7 +36,7 @@ export function weeklyBoardMeetings(events:SharedBoardEvent[],projects:Row[],are
  const project=boardPreparationProject(projects);
  const calendarOwnerId=project?.createdBy??project?.leadId;
  if(!calendarOwnerId)return [];
- const nextWeek=addDays(week,7);
+ const {start,end}=weekBounds(week);
  const shared=events.filter(row=>row.calendarOwnerId===calendarOwnerId).map(row=>row.event);
- return boardMeetings(shared,areas,members).filter(({day})=>day>=week&&day<nextWeek);
+ return boardMeetings(shared,areas,members).filter(({day})=>day>=start&&day<end);
 }
