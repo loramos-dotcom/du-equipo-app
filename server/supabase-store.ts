@@ -24,8 +24,8 @@ export function supabaseStore(config:Pick<TeamConfig,'supabaseUrl'|'secretKey'>&
    const {data,error}=await db.from('du_workspaces').select('accessMode:payload->accessMode,members:payload->data->members').eq('id',key).maybeSingle();if(error)throw Error('database');return data?{accessMode:data.accessMode as State['accessMode'],data:{members:Array.isArray(data.members)?data.members as State['data']['members']:[]}}:null;
   },
   async create(key:string,state:State){const {error}=await db.from('du_workspaces').insert({id:key,revision:state.revision,payload:state});if(error)throw Error('El espacio ya existe o la base no está preparada. No se sobrescribieron datos.');},
-  async save(key:string,revision:number,state:State){
-   if(relational){const base=baselines.get(key);if(!base||base.revision!==revision)throw Error('missing-baseline');const {data,error}=await db.rpc('du_commit_state',stateDelta(base,state));if(error){if(error.code==='40001')return false;throw Error('database-commit');}if(data)baselines.set(key,structuredClone(state));return data===true;}
+  async save(key:string,revision:number,state:State,actorId?:string){
+   if(relational){const base=baselines.get(key);if(!base||base.revision!==revision)throw Error('missing-baseline');const {data,error}=await db.rpc('du_commit_state',stateDelta(base,state,actorId));if(error){if(error.code==='40001')return false;throw Error('database-commit');}if(data)baselines.set(key,structuredClone(state));return data===true;}
    const {data,error}=await db.from('du_workspaces').update({revision:state.revision,payload:state}).eq('id',key).eq('revision',revision).select('id');if(error)throw Error('database');return data.length===1;
   }
  };

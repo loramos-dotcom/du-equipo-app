@@ -1,0 +1,38 @@
+.personal-notes{
+ min-width:0;
+ padding:16px 18px;
+ background:#fff;
+ border:1px solid var(--line);
+ border-radius:10px;
+}
+.personal-notes-header,.personal-notes-actions,.personal-notes-status,.personal-notes-preview-toggle{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:8px;
+}
+.personal-notes-header{justify-content:space-between;margin-bottom:12px}
+.personal-notes-header h2{display:flex;align-items:center;gap:9px;margin:0;font-size:16px;font-weight:700}
+.personal-notes-header h2 svg,.personal-notes-status svg{color:var(--teal)}
+.personal-notes-status{color:var(--muted);font-size:12px}
+.personal-notes-preview-toggle{padding:4px 7px;color:var(--teal);font-size:12px}
+.personal-notes .du-rich-text-editor textarea,.personal-notes-preview{
+ min-height:100px;
+ padding:10px 12px;
+ border:1px solid var(--line);
+ border-radius:6px;
+ background:#fff;
+ font-size:13px;
+ line-height:1.6;
+}
+.personal-notes-preview{overflow-wrap:anywhere}
+.personal-notes-preview>span:not(.du-rich-text){color:var(--muted)}
+.personal-notes-message{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:4px 12px;
+ margin-top:8px;
+ font-size:12px;
+ color:var(--ink);
+}
