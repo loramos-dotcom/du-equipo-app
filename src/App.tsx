@@ -48,7 +48,7 @@ import VersionComparison from './VersionComparison';
 import {useState,useEffect,useLayoutEffect,useRef,lazy,Suspense,Fragment} from 'react';
 import type {ReactNode} from 'react';
 import {ArrowLeft,ClipboardList,LayoutDashboard,FolderKanban,Building2,CalendarDays,Users,MessagesSquare,Search,Plus,ArrowUpRight,ArrowRight,ChevronLeft,ChevronRight,ChevronDown,Check,CheckCheck,Clock,AlertTriangle,Flag,MoreHorizontal,X,Settings,History,Download,Bell,Menu,LayoutGrid,List,ExternalLink,Link2,FileText,RefreshCw,SlidersHorizontal,CheckCircle2,GripVertical,GitBranch,CalendarClock,Target,ShieldCheck,HelpCircle,LogOut,CornerDownRight,Archive,Copy,Presentation,ArrowDown,ArrowUp,Trash2} from 'lucide-react';
-import {taskStatuses,outcomes,deliveryStatuses,formatDate,rangeLabel,addDays,weekStart,weekBounds,normalize} from '../shared/model';
+import {taskStatuses,outcomes,deliveryStatuses,formatDate,rangeLabel,addDays,weekStart,weekBounds,normalize,dateInBA} from '../shared/model';
 import type {State,Row,Collection,Command} from '../shared/model';
 import {minutesText} from '../shared/domain';
 import {closedIssue,interventionStatus,pendingInterventions} from '../shared/followup';
@@ -254,11 +254,13 @@ export default function App(){
  function finishTask(t:Row){
   if(!canFinishTask(t))return;
   const validating=t.status==='Para validar',needsEvidence=t.requiresEvidence&&!(t.links??[]).length&&!d.links.some(link=>link.targetType==='tasks'&&link.targetId===t.id&&!link.archived);
+  const completedOn=dateInBA();
   openCommand('¿Estás seguro que querés marcar como finalizada esta tarea?',{kind:'transition_task',entityId:t.id,expectedVersion:t.version},[
+   {key:'completedOn',label:'Fecha de finalización',type:'date',required:true,max:completedOn},
    ...(validating?[{key:'note',label:'Observación de validación',type:'textarea',required:true}]:[]),
    ...(needsEvidence?[{key:'evidence',label:'Enlace de evidencia',type:'url',required:true}]:[]),
    ...(validating&&coord&&t.validatorId!==actorId?[reasonField]:[])
-  ],{status:'Terminada',note:validating?'':'Se confirma la finalización de la tarea.',followupKey:taskFollowupKey(s!,t.id,actorId)},t.title,'Sí, finalizar tarea',()=>setToast('Tarea finalizada.'));
+  ],{status:'Terminada',completedOn,note:validating?'':'Se confirma la finalización de la tarea.',followupKey:taskFollowupKey(s!,t.id,actorId)},t.title,'Sí, finalizar tarea',()=>setToast('Tarea finalizada.'));
  }
  function taskStatus(t:Row,status?:string){const choices=closedTasks.includes(t.status)?['Pendiente','En curso']:t.status==='Para validar'?(coord||actorId===t.validatorId?['Terminada','En curso',...(canTask(t)?['Cancelada']:[])]:['Cancelada']):taskStatuses.filter(x=>x!==t.status&&x!=='Cancelada'&&!(t.status==='Pendiente'&&x==='Para validar')&&(t.requiresValidation?x!=='Terminada':x!=='Para validar')).concat('Cancelada');openCommand(status==='Terminada'?'Terminar tarea':'Actualizar estado de la tarea',{kind:'transition_task',entityId:t.id,expectedVersion:t.version},[{key:'status',label:'Nuevo estado',type:'select',required:true,options:options(choices)},{key:'note',label:'Nota de avance, entrega o motivo',type:'textarea',required:true},{key:'evidence',label:'Enlace de evidencia',type:'url'},...(coord&&t.status==='Para validar'&&t.validatorId!==actorId?[reasonField]:[])],{followupKey:taskFollowupKey(s!,t.id,actorId),status:status??(t.status==='Para validar'&&!coord&&actorId!==t.validatorId?'':t.requiresValidation&&['En curso','En espera'].includes(t.status)?'Para validar':choices[0]),note:''},(t.requiresValidation?(t.status==='Para validar'?(coord||actorId===t.validatorId?'La entrega está para validar. Podés aprobarla como Terminada o devolverla a En curso.':'La entrega espera la validación de '+(member(t.validatorId)?.name??'la persona designada')+'. Esa persona puede aprobarla como Terminada.'):('Esta tarea requiere validación de '+(member(t.validatorId)?.name??'la persona designada')+'. Para finalizarla, elegí Para validar y registrá la entrega. La persona designada podrá marcarla Terminada.')):'Podés elegir Terminada para finalizar esta tarea y registrar la entrega.')+' El resultado semanal se registra por separado.');}
  function contactForm(ar:Row,row?:Row){openCommand(row?'Editar contacto':'Agregar contacto',{kind:row?'update':'create',entity:'areaContacts',entityId:row?.id,expectedVersion:row?.version},[{key:'name',label:'Nombre del contacto'},{key:'position',label:'Función institucional'},{key:'email',label:'Correo institucional',type:'email'},{key:'active',label:'Contacto activo',type:'checkbox'},...(row?[reasonField]:[])],{areaId:ar.id,name:row?.name??'',position:row?.position??'',email:row?.email??'',active:row?.active??true},'Los contactos no reciben acceso a la app.');}

@@ -106,7 +106,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  };
  const checkFollowupVersion=(t:Row,mandatory=false)=>{if((mandatory||a.followupKey!==undefined)&&a.followupKey!==taskFollowupKey(s,t.id,actorId))fail('Cambió el seguimiento de esta tarea. Recargá para revisar el bloqueo o pedido actualizado.',409);};
  const closeTaskFollowup=(t:Row,note:string,cancelled=false)=>{for(const issue of activeTaskIssues(d.issues,t.id)){issue.status=cancelled?'Descartada':'Resuelta';issue.resolutionNote=note;issue.resolvedWithTask=true;}t.followupRevision=(t.followupRevision??0)+1;};
- const transition=(t:Row,status:string,note:string,evidence?:string)=>{
+ const transition=(t:Row,status:string,note:string,evidence?:string,completedOn?:string)=>{
   if(!taskStatuses.includes(status))fail('Estado de tarea inválido.');if(!taskEditor(t)&&!(t.status==='Para validar'&&actorId===t.validatorId))fail('No podés actualizar esta tarea.',403);
   if(t.archived)fail('Restaurá la tarea archivada antes de modificarla.');
   if(!['Terminada','Para validar','Cancelada'].includes(status)){
@@ -123,7 +123,16 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   if(t.status==='Para validar'&&status!=='Cancelada'){if(actorId!==t.validatorId&&!coord)fail('Solo el validador designado puede aprobar o devolver.',403);if(coord&&actorId!==t.validatorId)reason();if(!['Terminada','En curso'].includes(status))fail('Aprobá la entrega o devolvela a En curso.');required(note,'Observación de validación');}
   else if(status==='Terminada'&&t.requiresValidation)fail('Esta tarea requiere pasar por Para validar.');
   if(status==='Para validar'){if(!t.requiresValidation)fail('Esta tarea no requiere validación.');activeMember(t.validatorId);required(note,'Nota de entrega');}
-  if(status==='Terminada'){required(note||evidence,'Resolución o evidencia');if(t.requiresEvidence&&!hasEvidence)fail('Esta entrega requiere un enlace de evidencia.');t.completedAt=at;if(t.status==='Para validar'){t.validatedBy=actorId;t.validatedAt=at;}}
+  if(status==='Terminada'){
+   required(note||evidence,'Resolución o evidencia');
+   if(t.requiresEvidence&&!hasEvidence)fail('Esta entrega requiere un enlace de evidencia.');
+   if(completedOn!==undefined){
+    validDate(completedOn,'Fecha de finalización',true);
+    if(completedOn>today)fail('La fecha de finalización no puede ser posterior a hoy.');
+   }
+   t.completedAt=completedOn&&completedOn!==today?completedOn+'T12:00:00.000Z':at;
+   if(t.status==='Para validar'){t.validatedBy=actorId;t.validatedAt=at;}
+  }
   if(status==='Cancelada'||terminals.includes(t.status)||status==='Pendiente'&&t.status==='En curso')required(note||a.reason,'Motivo del cambio');
   if(status==='Cancelada'&&d.commitments.some(c=>c.taskId===t.id&&!c.outcome&&get('weeks',c.weekId).status!=='Cerrada'))fail('Resolvé los compromisos activos antes de cancelar la tarea.');
   checkFollowupVersion(t);
@@ -374,7 +383,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   }
   result={id:row.id,...(interventionId?{interventionId}:{})};break;
  }
- case 'transition_task':{const t=get('tasks',command.entityId!);version(t);transition(t,a.status,a.note??'',a.evidence);break;}
+ case 'transition_task':{const t=get('tasks',command.entityId!);version(t);transition(t,a.status,a.note??'',a.evidence,a.completedOn);break;}
  case 'bulk_tasks':{
   if(!Array.isArray(a.taskIds)||!a.taskIds.length||a.taskIds.length>100)fail('Seleccioná entre 1 y 100 tareas.');
   const results:any[]=[];for(const id of [...new Set(a.taskIds)] as string[]){const t=d.tasks.find(t=>t.id===id);if(!t){results.push({id,ok:false,error:'No disponible'});continue;}const previous=structuredClone(t),notificationCount=d.notifications.length;try{if(t.archived)fail('Registro archivado');if(a.versions?.[id]!==t.version)fail('La versión cambió.',409);if(!taskEditor(t))fail('Sin permiso para esta tarea.',403);if(a.status)transition(t,a.status,a.note??'');if(a.tags){if(!Array.isArray(a.tags))fail('Etiquetas inválidas.');for(const tag of a.tags)if(!d.catalogs.some(c=>c.id===tag&&c.type==='Etiqueta'&&c.active))fail('Etiqueta no disponible.');t.tags=[...new Set([...(t.tags??[]),...a.tags])];}results.push({id,title:t.title,ok:true});}catch(e){d.tasks[d.tasks.findIndex(x=>x.id===id)]=previous;d.notifications.splice(notificationCount);results.push({id,title:t.title,ok:false,error:(e as Error).message});}}result={results};break;
