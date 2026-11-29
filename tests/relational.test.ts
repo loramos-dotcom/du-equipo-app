@@ -2,6 +2,8 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {P
 import {seed} from '../shared/seed.ts';import {execute} from '../shared/domain.ts';import {stateDelta} from '../server/relational.ts';
 import {taskFollowupKey,activeTaskIssues} from '../shared/task-followup.ts';
 import {taskProjectAssignmentSql} from '../server/task-project-assignment.ts';
+import {api} from '../server/api.ts';
+import type {State} from '../shared/model.ts';
 export async function relationalFixture(){
  const db=new PGlite();await db.exec('create role anon;create role authenticated;create role service_role bypassrls;create role supabase_auth_admin;grant usage on schema public to anon,authenticated,service_role,supabase_auth_admin;');
  await db.exec(await readFile(new URL('../supabase/schemas/du_equipo.sql',import.meta.url),'utf8'));
@@ -10,6 +12,29 @@ export async function relationalFixture(){
  await db.exec('begin;'+await readFile(new URL('../deploy/du-relational-migration.sql',import.meta.url),'utf8')+'commit;');return {db,state};
 }
 export async function commit(db:PGlite,delta:ReturnType<typeof stateDelta>){const values=Object.values(delta),placeholders=values.map((_,i)=>'$'+(i+1));return (await db.query<{ok:boolean}>('select public.du_commit_state('+placeholders.join(',')+') ok',values)).rows[0].ok;}
+
+test('Las notas se guardan en Postgres con el actor autenticado sin copiar el texto al historial',async()=>{
+ const {db,state}=await relationalFixture();
+ try{
+  const read=async()=>(await db.query<{stored:State}>('select public.du_read_state($1) as stored',[state.workspaceId])).rows[0].stored;
+  const store={load:read,create:async()=>{throw Error('Unexpected workspace creation');},
+   save:async(_key:string,revision:number,next:State,actorId?:string)=>{
+    const current=await read();
+    return revision===current.revision&&await commit(db,stateDelta(current,next,actorId));
+   }};
+  const identity={id:'test-persona01',email:'persona01@example.edu',provider:'google',verified:true} as const;
+  const path='https://du.example/api/personal-notes',text='**Recordatorio relacional de prueba**';
+  const headers={'content-type':'application/json','x-du-notes-owner':'persona01'};
+  const response=await api(new Request(path,{method:'POST',headers,
+   body:JSON.stringify({text,version:0})}),store,state.workspaceId,{mode:'team',identity});
+  assert.equal(response.status,200);
+  const reread=await api(new Request(path,{headers}),store,state.workspaceId,{mode:'team',identity});
+  assert.deepEqual(await reread.json(),{text,version:1});
+  const stored=await read();
+  assert.ok(stored.data.preferences.some(row=>row.ownerId==='persona01'&&row.text===text));
+  assert.deepEqual(stored.audit,state.audit);
+ }finally{await db.close();}
+});
 
 test('El generador semanal de Postgres crea una tarea por lunes y conserva las entregas terminadas',async()=>{
  const {db,state}=await relationalFixture();

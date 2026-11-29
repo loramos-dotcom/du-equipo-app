@@ -16,6 +16,7 @@ import {effectiveArea,overlaps} from './structure.ts';
 import {meetingSegments,meetingMinutes,meetingWeekWork} from './meetings.ts';
 import {isManagementProject,projectContexts,referencedProjects} from './project-context.ts';
 import {collections,taskStatuses,outcomes,capacities,deliveryStatuses,addDays,weekStart,weekBounds,dateInBA,normalize} from './model.ts';
+import {personalNotesKey} from './personal-notes.ts';
 import type {State,Row,Collection,Command} from './model.ts';
 import {deletionImpactKey,deletionPlan,mayDelete,partitionDeleted,trashSummaries} from './deletion.ts';
 import type {Deletable,Detachment} from './deletion.ts';
@@ -610,7 +611,7 @@ export function publicState(s:State,actorId:string){
  const actor=output.data.members.find(m=>m.id===actorId&&m.active)??fail('Acceso desactivado.',403),issues=issueVisibility(s,actorId);
  output.data.areas=output.data.areas.map(ar=>effectiveArea(s,ar,dateInBA()));output.data.projects=referencedProjects({...s,data:output.data});delete output.externalProjects;output.receipts={};delete output.ledger;
  output.trash=trashSummaries(s,actorId);for(const c of collections)output.data[c]=output.data[c].filter(r=>!r.deletedAt&&issues.visible(c,r.id,r));
- output.data.notifications=output.data.notifications.filter(n=>n.ownerId===actorId&&issues.visible(n.targetType,n.targetId));output.data.preferences=output.data.preferences.filter(p=>p.ownerId===actorId);output.data.filters=output.data.filters.filter(f=>f.ownerId===actorId||f.shared);
+ output.data.notifications=output.data.notifications.filter(n=>n.ownerId===actorId&&issues.visible(n.targetType,n.targetId));output.data.preferences=output.data.preferences.filter(p=>p.ownerId===actorId&&p.key!==personalNotesKey);output.data.filters=output.data.filters.filter(f=>f.ownerId===actorId||f.shared);
  if(actor.role!=='Coordinación'){
   output.audit=output.audit.filter(e=>!['members','settings','export','filters','preferences','notifications'].includes(e.entity)&&issues.visible(e.entity,e.entityId,e.after??e.before)).map(withoutPrivateIdentityFields);
   output.data.members=output.data.members.map(m=>({...m,email:null}));

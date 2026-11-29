@@ -13,6 +13,8 @@ interface RichTextEditorProps {
   required?: boolean
   descriptionId?: string
   hideLabel?: boolean
+  placeholder?: string
+  maxLength?: number
 }
 
 const formatConfig: Record<FormatKind, { prefix: string; suffix: string; sample: string }> = {
@@ -96,7 +98,7 @@ export function RichText({ value }: { value: string }) {
   )
 }
 
-export function RichTextEditor({ label, value, onChange, className, id, required, descriptionId, hideLabel }: RichTextEditorProps) {
+export function RichTextEditor({ label, value, onChange, className, id, required, descriptionId, hideLabel, placeholder, maxLength }: RichTextEditorProps) {
   const labelId = useId()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -224,7 +226,7 @@ export function RichTextEditor({ label, value, onChange, className, id, required
         <button className="rich-text-list-button" type="button" title="Lista con viñetas" aria-label="Lista con viñetas" onClick={toggleBulletList}><List size={14} /></button>
         <button type="button" title="Insertar flecha" aria-label="Insertar flecha" onClick={insertArrow}><ArrowRight size={14} /></button>
       </div>
-      <textarea ref={textareaRef} id={id} required={required} aria-describedby={descriptionId} aria-label={hideLabel?label:undefined} aria-labelledby={hideLabel?undefined:labelId} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { continueBulletList(event); if (!event.defaultPrevented) handleKeyboardShortcut(event) }} />
+      <textarea ref={textareaRef} id={id} required={required} placeholder={placeholder} maxLength={maxLength} aria-describedby={descriptionId} aria-label={hideLabel?label:undefined} aria-labelledby={hideLabel?undefined:labelId} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { continueBulletList(event); if (!event.defaultPrevented) handleKeyboardShortcut(event) }} />
     </div>
   )
 }
