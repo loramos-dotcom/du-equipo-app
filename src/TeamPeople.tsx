@@ -38,13 +38,13 @@ export default function TeamPeople({state,members,week,today,agenda,coordinator,
       <ListTodo size={14} aria-hidden="true"/>Tareas <strong aria-hidden="true">{selected.length}</strong>
      </h3>
      <div className="people-work">
-      {selected.length ? selected.map(({task,commitment})=>{
+      {selected.length ? selected.map(({task,commitment,carried})=>{
        const dueDate=commitment?.targetDate||task.dueDate;
        const projectTitle=projects.find(project=>project.id===task.projectId)?.title??(task.projectId?'Proyecto no disponible':'Sin proyecto');
        const completed=task.status==='Terminada';
        return <button key={task.id} className="people-work-row" onClick={()=>onOpen('tasks',task.id)}>
         <span className={'people-work-mark'+(completed?' is-done':'')} aria-hidden="true">{completed?<Check size={10}/>:<span/>}</span>
-        <span><strong>{task.title}</strong><small>{projectTitle}{dueDate?' · '+formatDate(dueDate):''}</small></span>
+        <span><strong>{task.title}</strong><small>{projectTitle}{dueDate?' · '+formatDate(dueDate):''}</small>{carried&&<span className="weekly-carry-badge">Pendiente anterior</span>}</span>
        </button>;
       }) : <p className="desk-empty-copy">Sin tareas asignadas para esta semana.</p>}
      </div>

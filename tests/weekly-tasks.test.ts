@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {seed} from '../shared/seed.ts';
 import {execute} from '../shared/domain.ts';
 import {weeklyTasks} from '../shared/weekly-tasks.ts';
+import {dateInBA,weekBounds,weekStart} from '../shared/model.ts';
 import type {State} from '../shared/model.ts';
 
 const now=new Date('2026-11-15T15:00:00Z'),today='2026-11-15',week='2026-11-09',owner='persona05';
@@ -132,4 +133,44 @@ test('Las tareas abiertas que vencen en la semana se incluyen para responsable y
  const adjusted=move(s,'normal',false);
  assert.equal(weeklyTasks(adjusted,week,owner,today).selected.some(row=>row.task.id==='normal'),false);
  assert.equal(weeklyTasks(adjusted,week,collaborator,today).selected.some(row=>row.task.id==='normal'),true);
+});
+
+test('El domingo a medianoche en Buenos Aires cambia la semana y conserva la referencia del plan existente',()=>{
+ const before=dateInBA(new Date('2026-11-29T02:59:59Z')),sunday=dateInBA(new Date('2026-11-29T03:00:00Z'));
+ assert.equal(weekStart(before),'2026-11-23');
+ assert.equal(weekStart(sunday),'2026-11-30');
+ assert.deepEqual(weekBounds('2026-11-23'),{start:'2026-11-23',end:'2026-11-29'});
+ assert.deepEqual(weekBounds('2026-11-30'),{start:'2026-11-29',end:'2026-12-06'});
+ const state=fixture(),task=state.data.tasks.find(t=>t.id==='normal')!;
+ task.dueDate=sunday;
+ state.data.plans.push({id:'planned',version:1,weekId:'2026-11-30',ownerId:owner,taskSelections:{priority:false}});
+ assert.deepEqual(weeklyTasks(state,'2026-11-30',owner,sunday).selected.map(row=>row.task.id),['normal']);
+ const result=execute(state,owner,{id:'sunday-delivery',kind:'upsert_commitment',data:{
+  taskId:task.id,weekId:'2026-11-30',result:'Revisar documento',targetDate:sunday
+ }},new Date('2026-11-29T03:00Z'));
+ assert.equal(result.state.data.commitments[0].targetDate,sunday);
+});
+
+test('Los pendientes siguen en la semana siguiente con la misma tarea y respetan las exclusiones',()=>{
+ const state=fixture(),previous='2026-11-23',current='2026-11-30',sunday='2026-11-29';
+ const normal=state.data.tasks.find(t=>t.id==='normal')!;
+ state.data.plans.push({id:'source',version:1,weekId:previous,ownerId:owner,
+  taskSelections:{normal:true,archived:true,done:true,excluded:false}});
+ state.data.tasks.push({...normal,id:'due',dueDate:'2026-11-28'},
+  {...normal,id:'excluded',dueDate:'2026-11-28'},
+  {...normal,id:'recurring-old',recurrenceId:'template',occurrenceDate:'2026-11-24'},
+  {...normal,id:'recurring-new',recurrenceId:'template',occurrenceDate:'2026-11-30'});
+ const read=(s:State,id=current,day=sunday)=>weeklyTasks(s,id,owner,day).selected;
+ const carried=(s:State,id=current,day=sunday)=>read(s,id,day).filter(row=>row.carried).map(row=>row.task.id).sort();
+ const before=structuredClone(state);
+ assert.deepEqual(carried(state),['due','normal']);
+ assert.deepEqual(state,before);
+ assert.ok(read(state).some(row=>row.task.id==='recurring-new'));
+ assert.ok(!read(state).some(row=>row.task.id==='recurring-old'));
+ assert.deepEqual(carried(state,'2026-12-07','2026-12-06'),['due','normal','recurring-new']);
+ const bumped=execute(state,owner,{id:'drop-carry',kind:'select_week_task',expectedVersion:1,data:{
+  taskId:normal.id,weekId:current,selected:false,planVersion:null
+ }},new Date('2026-11-29T15:00Z')).state;
+ assert.deepEqual(carried(bumped),['due']);
+ assert.ok(!carried(bumped,'2026-12-07','2026-12-06').includes(normal.id));
 });

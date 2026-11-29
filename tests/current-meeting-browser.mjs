@@ -4,7 +4,7 @@ import {chromium} from 'playwright';
 import {legacyInstitutionalState as institutionalState} from './helpers/legacy-team.ts';
 import {api} from '../server/api.ts';
 import {execute} from '../shared/domain.ts';
-import {addDays,dateInBA,rangeLabel,weekStart} from '../shared/model.ts';
+import {addDays,dateInBA,rangeLabel,weekBounds,weekStart} from '../shared/model.ts';
 
 const origin=process.env.DU_TEST_ORIGIN??'http://127.0.0.1:4361',now=new Date(),today=dateInBA(now),current=weekStart(today),next=addDays(current,7),old=addDays(current,-28),workspace='current-meeting-browser';
 const emails={persona01:'coord@example.edu',persona05:'member@example.edu'};
@@ -17,7 +17,7 @@ state.data.tasks.push(
  {id:'other-done',version:1,title:'Entrega de otra persona',code:'T103',ownerId:'persona05',status:'En curso',panelPriority:false},
  {id:'own-next',version:1,title:'Entrega propia de la próxima semana',code:'T104',ownerId:'persona01',status:'Pendiente'},
  {id:'other-next',version:1,title:'Entrega de otra persona para la próxima semana',code:'T105',ownerId:'persona05',status:'Pendiente'},
- {id:'sunday-task',version:1,title:'Entrega del domingo anterior',ownerId:'persona01',status:'Terminada',completedAt:current+'T02:59:59Z',panelPriority:false}
+ {id:'sunday-task',version:1,title:'Entrega de la semana anterior',ownerId:'persona01',status:'Terminada',completedAt:weekBounds(current).start+'T02:59:59Z',panelPriority:false}
 );
 state.data.plans.push({id:'own-next-plan',version:1,weekId:next,ownerId:'persona01',taskSelections:{'own-next':true}},{id:'other-next-plan',version:1,weekId:next,ownerId:'persona05',taskSelections:{'other-next':true}});
 const historical=structuredClone(state.data.meetings[0]),snapshots=JSON.stringify(state.snapshots),commands=[];
@@ -49,11 +49,11 @@ try{
   await page.screenshot({path:'test-results/portfolio-current-meeting-preview.png',fullPage:true});
  });
  await check('La planificación personal apunta a la próxima semana aun sin una reunión creada',async()=>{
-  await page.getByRole('button',{name:'Planificar mi prioridad',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso (lunes)',{exact:true}).inputValue(),next);await form().getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(commands.length,0);
+  await page.getByRole('button',{name:'Planificar mi prioridad',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso',{exact:true}).inputValue(),weekBounds(next).start);await form().getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(commands.length,0);
  });
- await check('Las completadas sin compromiso aparecen una sola vez y respetan el lunes de Buenos Aires',async()=>{
+ await check('Las completadas sin compromiso aparecen una sola vez y respetan el comienzo de semana en Buenos Aires',async()=>{
   await review().getByRole('button',{name:'Entrega completada sin planificación',exact:true}).waitFor();assert.equal(await review().getByRole('button',{name:'Entrega completada sin planificación',exact:true}).count(),1);
-  assert.equal(await review().getByText('Terminada',{exact:true}).count(),1);assert.equal(await review().getByText('Entrega del domingo anterior',{exact:true}).count(),0);assert.equal(state.data.commitments.length,0);assert.equal(commands.length,0);
+  assert.equal(await review().getByText('Terminada',{exact:true}).count(),1);assert.equal(await review().getByText('Entrega de la semana anterior',{exact:true}).count(),0);assert.equal(state.data.commitments.length,0);assert.equal(commands.length,0);
   await planning().getByRole('button',{name:'Entrega propia de la próxima semana',exact:true}).waitFor();assert.equal(await planning().getByText('Entrega de otra persona para la próxima semana',{exact:true}).count(),0);
  });
  await check('El selector global cambia ambas semanas, mantiene las prioridades del equipo y no modifica datos',async()=>{
@@ -77,7 +77,7 @@ try{
  });
  let currentId;
  await check('Crear una reunión propone los períodos vigentes y conserva la reunión antigua',async()=>{
-  await page.getByRole('button',{name:'Nueva reunión',exact:true}).click();assert.equal(await form().getByLabel('Lunes del período revisado',{exact:true}).inputValue(),current);assert.equal(await form().getByLabel('Lunes de la próxima planificación',{exact:true}).inputValue(),next);
+  await page.getByRole('button',{name:'Nueva reunión',exact:true}).click();assert.equal(await form().getByLabel('Inicio del período revisado',{exact:true}).inputValue(),weekBounds(current).start);assert.equal(await form().getByLabel('Inicio de la próxima planificación',{exact:true}).inputValue(),weekBounds(next).start);
   await save('Crear reunión');currentId=state.data.meetings.find(meeting=>meeting.id!=='m1').id;await periods(current,next);assert.deepEqual(state.data.meetings.find(meeting=>meeting.id==='m1'),historical);
  });
  await page.reload();await selector().waitFor();
@@ -90,7 +90,7 @@ try{
   await page.screenshot({path:'test-results/portfolio-current-meeting-open.png',fullPage:true});
  });
  await check('Coordinación planifica para la persona elegida y la tarea conserva una sola fila',async()=>{
-  await person().selectOption('persona05');await page.getByRole('button',{name:'Planificar tarea',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso (lunes)',{exact:true}).inputValue(),next);
+  await person().selectOption('persona05');await page.getByRole('button',{name:'Planificar tarea',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso',{exact:true}).inputValue(),weekBounds(next).start);
   assert.deepEqual(await form().getByLabel('Tarea a la que pertenece',{exact:true}).locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value)),['other-next']);
   await form().getByLabel('¿Qué vas a lograr esta semana?',{exact:true}).fill('Confirmar entrega de prueba');await form().getByLabel('Motivo del cambio',{exact:true}).fill('Planificación acordada con la responsable');await save('Crear compromiso semanal');
   assert.equal(state.data.commitments.at(-1).ownerId,'persona05');assert.equal(state.data.commitments.at(-1).weekId,next);assert.equal(await planning().getByRole('button',{name:'Entrega de otra persona para la próxima semana',exact:true}).count(),1);
@@ -107,8 +107,8 @@ try{
   await picker.selectOption(currentId);await page.getByText('Validar la entrega de prueba',{exact:true}).waitFor();assert.equal(commands.length,count);assert.equal(JSON.stringify(state),before);
   state.data.meetings=state.data.meetings.filter(meeting=>meeting.id!=='alternate-current');state.revision++;await refresh();assert.equal(await picker.count(),0);await page.locator('.meeting-week-toolbar').getByRole('button',{name:'Esta semana',exact:true}).click();
  });
- await check('El lunes la vista automática avanza sin modificar la reunión de la semana anterior',async()=>{
-  const before=JSON.stringify(state.data.meetings),count=commands.length;displayToday=next;await refresh();await periods(next,addDays(next,7));assert.equal(await selector().locator('strong').textContent(),rangeLabel(weekStart(displayToday)));assert.equal(commands.length,count);assert.equal(JSON.stringify(state.data.meetings),before);
+ await check('Al comenzar la semana, la vista automática avanza sin modificar la reunión de la semana anterior',async()=>{
+  const before=JSON.stringify(state.data.meetings),count=commands.length;displayToday=weekBounds(next).start;await refresh();await periods(next,addDays(next,7));assert.equal(await selector().locator('strong').textContent(),rangeLabel(weekStart(displayToday)));assert.equal(commands.length,count);assert.equal(JSON.stringify(state.data.meetings),before);
  });
  await check('Un integrante ve los períodos actuales y el diseño móvil no desborda',async()=>{
   actor='persona05';await page.reload();await selector().waitFor();await periods(next,addDays(next,7));assert.equal(await page.getByRole('button',{name:'Nueva reunión',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Agregar prioridad del equipo',exact:true}).count(),0);

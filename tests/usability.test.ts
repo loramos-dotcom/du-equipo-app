@@ -31,12 +31,13 @@ test('La vista automática no retrocede al último borrador ni adelanta la seman
  assert.equal(preferredMeeting([...meetings,current],'2026-11-23'),'future');
  assert.deepEqual(meetings,before);
 });
-test('La selección automática cambia al llegar el lunes, incluso entre años',()=>{
+test('La selección automática cambia al llegar el domingo, incluso entre años',()=>{
  const meetings:Row[]=[
   {id:'previous',version:1,date:'2026-12-30T10:00',status:'Borrador'},
   {id:'new-year',version:1,date:'2027-01-05T10:00',status:'Borrador'}
  ];
- assert.equal(preferredMeeting(meetings,'2027-01-03'),'previous');
+ assert.equal(preferredMeeting(meetings,'2027-01-02'),'previous');
+ assert.equal(preferredMeeting(meetings,'2027-01-03'),'new-year');
  assert.equal(preferredMeeting(meetings,'2027-01-04'),'new-year');
 });
 test('Guardar incidencia y pedir intervención crea un único circuito con autor real, avisos y auditoría atómica',()=>{const {state,taskId}=fixture(),command=combined(taskId),result=execute(state,'persona05',command,now),request=result.state.data.interventions[0];assert.equal(result.state.data.issues.length,1);assert.equal(result.state.data.interventions.length,1);assert.equal(result.result.interventionId,request.id);assert.equal(request.issueId,result.result.id);assert.equal(request.requestedBy,'persona05');assert.equal(result.state.data.notifications.filter(n=>n.targetId===request.id).length,2);assert.equal(result.state.audit.filter(e=>e.operationId===command.id&&e.entity==='issues').length,1);assert.equal(result.state.audit.filter(e=>e.operationId===command.id&&e.entity==='interventions').length,1);const retry=execute(result.state,'persona05',command,now);assert.deepEqual(retry,result);});

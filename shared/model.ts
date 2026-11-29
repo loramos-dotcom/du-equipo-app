@@ -12,8 +12,17 @@ export const capacities=['Sin informar','Tengo margen','Estoy al límite','Neces
 export const deliveryStatuses=['Sin evaluar','Según lo previsto','En riesgo','Comprometido'];
 export function dateInBA(d:Date=new Date()):string{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);}
 export function addDays(date:string,n:number){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
-export function weekStart(date:string){const d=new Date(date+'T12:00:00Z');return addDays(date,-((d.getUTCDay()+6)%7));}
+export const firstSundayWeek='2026-11-29';
+// Monday remains the identifier for plans, meetings and historical snapshots.
+export function weekStart(date:string){
+ const day=new Date(date+'T12:00:00Z').getUTCDay();
+ return addDays(date,day===0&&date>=firstSundayWeek?1:-((day+6)%7));
+}
+export function weekBounds(weekId:string){
+ const sunday=addDays(weekId,-1),nextSunday=addDays(weekId,6);
+ return {start:sunday>=firstSundayWeek?sunday:weekId,end:nextSunday>=firstSundayWeek?nextSunday:addDays(weekId,7)};
+}
 export function formatDate(date:string|undefined){if(!date)return 'Sin fecha';const canonical=date.length===10?date+'T12:00:00Z':/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(date)?date+'-03:00':date;const parsed=new Date(canonical);if(!Number.isFinite(parsed.getTime()))return 'Fecha no válida';return new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}).format(parsed);}
-export function rangeLabel(start:string){const f=(d:string)=>new Date(d+'T12:00:00Z').toLocaleDateString('es-AR',{day:'numeric',month:'short',timeZone:'America/Argentina/Buenos_Aires'});return `${f(start)} — ${f(addDays(start,6))}`;}
+export function rangeLabel(weekId:string){const {start,end}=weekBounds(weekId);const f=(d:string)=>new Date(d+'T12:00:00Z').toLocaleDateString('es-AR',{day:'numeric',month:'short',timeZone:'America/Argentina/Buenos_Aires'});return `${f(start)} - ${f(addDays(end,-1))}`;}
 export const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function csv(rows:Row[]){const keys=[...new Set(rows.flatMap(Object.keys))];const cell=(v:any)=>{let s=typeof v==='object'?JSON.stringify(v):String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[keys.map(cell).join(','),...rows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n');}
