@@ -63,7 +63,7 @@ try{
  });
  await check('Planificar y consultar avances funcionan con íconos en lista y tablero',async()=>{
   const title='Validar cifras de Universidad',plan=row(title).getByRole('button',{name:'Ver compromiso semanal: '+title,exact:true});assert.equal(await plan.innerText(),'');assert.equal(await plan.getAttribute('title'),'Ver compromiso semanal');await plan.click();await detail().getByRole('heading',{name:'Confirmar los datos de dos áreas',exact:true}).waitFor();await closeDetail();
-  await row('Preparar brief de seguimiento').getByRole('button',{name:'Planificar avance semanal: Preparar brief de seguimiento',exact:true}).click();await form().getByLabel('Semana del compromiso (lunes)',{exact:true}).waitFor();await form().getByRole('button',{name:'Cancelar',exact:true}).click();
+  await row('Preparar brief de seguimiento').getByRole('button',{name:'Planificar avance semanal: Preparar brief de seguimiento',exact:true}).click();await form().getByLabel('Semana del compromiso',{exact:true}).waitFor();await form().getByRole('button',{name:'Cancelar',exact:true}).click();
   await panel().getByRole('button',{name:'Tablero de tareas',exact:true}).click();await count(2);assert.equal(await panel().locator('.panel-task-card').count(),2);await panel().getByRole('button',{name:'Lista de tareas',exact:true}).click();await count(2);
  });
  await check('Crear, editar y eliminar siguen disponibles sin agregar botones de texto en las filas',async()=>{
