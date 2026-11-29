@@ -17,7 +17,7 @@ function reviewOutcome(task:Row|undefined,commitment:Row|undefined,weekId:string
   const completedAt=new Date(task.completedAt);
   if(!task.completedAt||!Number.isFinite(completedAt.getTime()))return {label:'Terminada',done:true};
   const day=dateInBA(completedAt),{start,end}=weekBounds(weekId);
-  if(day>=end)return {label:'Terminada después',done:false};
+  if(day>=end)return {label:'Terminada después',done:false,late:true};
   return {label:day<start?'Terminada antes':'Terminada',done:true};
  }
  return {label:task?.status==='Cancelada'?'Cancelada':commitment?.outcome||'No terminada',done:false};
@@ -38,15 +38,20 @@ export default function MeetingWorkspace({state,meeting,actorId,person,coordinat
   const status=c?.outcome||task?.status||'Sin resultado registrado';
   const outcome=reviewing&&finalReview?reviewOutcome(task,c,meeting.weekId):null;
   const label=outcome?.label??status,done=outcome?.done??['Cumplido','Terminada'].includes(status),missed=outcome?!outcome.done:status==='No cumplido';
-  const OutcomeIcon=done?Check:missed?X:c?.outcome?Minus:Clock;
+  const outcomeTone=outcome?.late?'late':done?'done':missed?'missed':'pending',OutcomeIcon=done?Check:missed?X:c?.outcome?Minus:Clock;
   const canResult=reviewing&&!closed&&!work.closed&&liveCommitment&&(coordinator||ownerId===actorId);
   const project=work.projects?.find(row=>row.id===task?.projectId),areaIds=[...(project?.areaIds??[]),...(project?.areaId?[project.areaId]:[])],areaKeys=[...new Set<string>([...areaIds.map(managementAreaKey),...(project?.areaKeys??[])])];
   const areas=areaKeys.map(key=>({key,name:work.areas?.find(area=>managementAreaKey(area.id)===key)?.name??projectAreaLabels[key]})).filter(area=>area.name);
   return <article className="meeting-review-row" key={ownerId+':'+(task?.id??c?.id)}>
-   <div><button className="text-button meeting-task-title" disabled={!liveTask&&!liveCommitment} onClick={()=>task&&liveTask?onOpen('tasks',task.id):c&&onOpen('commitments',c.id)}>{task?.title??c?.result??'Tarea no disponible'}</button>
-   <div className="meeting-task-meta">{project&&<span>{project.title}</span>}{areas.map(area=><AreaBadge key={area.key} area={area.key} label={area.name}/>)}{!person&&<span className="person"><Avatar member={(snapshot?.members??work.members??d.members).find((member:Row)=>member.id===ownerId)} small/>{name(ownerId,work)}</span>}</div>
-   {c?.result&&c.result!==task?.title&&task&&<p className="meeting-task-advance">{c.result}</p>}{c?.outcomeNote&&<p>{c.outcomeNote}</p>}
-   <div className="meeting-row-outcome"><span className={'meeting-outcome '+(done?'done':missed?'missed':'pending')}><OutcomeIcon size={14} aria-hidden="true"/>{label}</span>{canResult&&<button className="text-button" onClick={()=>onOutcome(liveCommitment)}>Registrar resultado</button>}</div></div>
+   <button className="text-button meeting-task-title" disabled={!liveTask&&!liveCommitment} onClick={()=>task&&liveTask?onOpen('tasks',task.id):c&&onOpen('commitments',c.id)}>{task?.title??c?.result??'Tarea no disponible'}</button>
+   <span className={'meeting-outcome '+outcomeTone}><OutcomeIcon size={12} aria-hidden="true"/>{label}</span>
+   <div className="meeting-task-meta">
+    {project&&<span>{project.title}</span>}{areas.map(area=><AreaBadge key={area.key} area={area.key} label={area.name}/>)}
+    {!person&&<span className="person"><Avatar member={(snapshot?.members??work.members??d.members).find((member:Row)=>member.id===ownerId)} small/>{name(ownerId,work)}</span>}
+    {canResult&&<button className="text-button meeting-result-action" onClick={()=>onOutcome(liveCommitment)}>Registrar resultado</button>}
+   </div>
+   {c?.result&&c.result!==task?.title&&task&&<p className="meeting-task-note">{c.result}</p>}
+   {c?.outcomeNote&&<p className="meeting-task-note">{c.outcomeNote}</p>}
   </article>;
  }
  return <div className="meeting-workspace"><section className="meeting-review" aria-label="Semana revisada"><div className="meeting-column-heading"><h2>{reviewTitle}</h2><p>{rangeLabel(meeting.weekId)}</p></div><div className="meeting-review-rows">{previous.length?previous.map(item=>row(item,review,true)):<p className="desk-empty-copy">Sin tareas registradas para el período.</p>}</div>{person&&<button className="text-button desk-section-link" onClick={()=>onWeek(meeting.weekId)}>Ver {reviewTitle.toLowerCase()} <ArrowRight size={14}/></button>}</section>

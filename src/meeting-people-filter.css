@@ -1,0 +1,33 @@
+.meeting-people-filter{
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ gap:4px;
+ margin-inline-start:auto;
+ max-width:100%;
+}
+.meeting-people-filter>button{
+ display:grid;
+ place-items:center;
+ width:42px;
+ height:42px;
+ border:2px solid transparent;
+ padding:2px;
+ border-radius:50%;
+ background:transparent;
+}
+.meeting-people-filter>button:hover{background:var(--soft)}
+.meeting-people-filter>button[aria-pressed="true"]{border-color:var(--teal);background:var(--soft)}
+.meeting-people-filter>button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.meeting-people-filter .person-avatar,.meeting-all-people{width:32px;height:32px}
+.meeting-all-people{
+ display:grid;
+ place-items:center;
+ border:1px solid var(--line);
+ border-radius:50%;
+ background:var(--soft);
+ color:var(--teal);
+}
+@media(max-width:760px){
+ .meeting-people-filter{flex-basis:100%;margin-inline-start:0}
+}
