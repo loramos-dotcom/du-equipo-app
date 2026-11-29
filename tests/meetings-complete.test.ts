@@ -100,3 +100,40 @@ test('Las reuniones cerradas anteriores conservan sólo las filas de sus comprom
  const legacy={closed:true,commitments:[{id:'c',version:1,taskId:'historic',ownerId:'persona05',result:'Avance original'}],tasks:[{id:'historic',version:1,title:'Título conservado',ownerId:'persona05'},{id:'dependency',version:1,title:'Dependencia conservada',ownerId:'persona05'}]};
  assert.equal(meetingWorkRows(legacy).length,1);assert.equal(meetingWorkRows(legacy)[0].task?.title,'Título conservado');
 });
+
+test('Una tarea planificada puede ser prioridad del equipo sin crear una reunión',()=>{
+ const s=seed(now),weekId=s.data.meetings[0].weekId;
+ const task=s.data.tasks.find(row=>row.id==='t1')!;
+ s.data.meetings=[];
+ const data={weekId,taskId:task.id,selected:true};
+ assert.throws(()=>call(s,'weekly_task_priority',data,undefined,undefined,undefined,'persona05'),/coordinación/i);
+ const {state:next,result}=call(s,'weekly_task_priority',data);
+ const week=next.data.weeks.find(row=>row.id===weekId)!;
+ assert.deepEqual(week.teamTaskPriorities,[{id:result.id,taskId:task.id,text:task.title,updatedAt:now.toISOString(),updatedBy:'persona01'}]);
+ assert.deepEqual(next.data.meetings,[]);
+ assert.deepEqual(next.data.tasks,s.data.tasks);
+ assert.deepEqual(next.data.plans,s.data.plans);
+ assert.equal(next.audit.at(-1)?.entityId,weekId);
+ assert.equal(call(next,'weekly_task_priority',data).state.revision,next.revision);
+ const unplanned=structuredClone(next);unplanned.data.tasks.find(row=>row.id==='t9')!.dueDate=null;
+ assert.throws(()=>call(unplanned,'weekly_task_priority',{...data,taskId:'t9'}),/no está en la planificación/);
+ const closed=structuredClone(next);closed.data.weeks.find(row=>row.id===weekId)!.status='Cerrada';
+ assert.throws(()=>call(closed,'weekly_task_priority',{...data,selected:false}),/semana está cerrada/);
+ const removed=call(next,'weekly_task_priority',{...data,selected:false}).state;
+ assert.deepEqual(removed.data.weeks.find(row=>row.id===weekId)?.teamTaskPriorities,[]);
+ assert.deepEqual(removed.data.tasks,s.data.tasks);
+});
+
+test('La minuta conserva la prioridad de la tarea y su título al cerrar la reunión',()=>{
+ let s=seed(now);
+ const meeting=s.data.meetings[0],weekId=meeting.planningWeekId,task=s.data.tasks.find(row=>row.id==='t1')!;
+ s.data.plans.push({id:'planning',version:1,ownerId:task.ownerId,weekId,taskSelections:{[task.id]:true}});
+ s=call(s,'weekly_task_priority',{weekId,taskId:task.id,selected:true}).state;
+ const minutes=minutesText(s,meeting);
+ assert.match(minutes,/PRIORIDADES DEL EQUIPO\n1\. Conciliar cifras para la presentación/);
+ s=call(s,'close_meeting',{minutes},undefined,meeting.id,meeting.version).state;
+ s.data.tasks.find(row=>row.id===task.id)!.title='Título actualizado';
+ const priority=s.snapshots.at(-1)!.payload.workPriorities[0];
+ assert.equal(priority.taskId,task.id);
+ assert.equal(priority.text,task.title);
+});
