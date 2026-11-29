@@ -1,5 +1,5 @@
 import {taskCollaborators,taskAreaIds} from './task-assignment.ts';
-import {weeklyTasks} from './weekly-tasks.ts';
+import {taskCompletionDay,weeklyTasks} from './weekly-tasks.ts';
 import {taskProjectRequired} from './task-project-policy.ts';
 import {activeTaskIssues,visibleTaskIssues,taskFollowupKey} from './task-followup.ts';
 import {resolveProjectAssignments}from'./project-assignments.ts';
@@ -107,6 +107,11 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  };
  const checkFollowupVersion=(t:Row,mandatory=false)=>{if((mandatory||a.followupKey!==undefined)&&a.followupKey!==taskFollowupKey(s,t.id,actorId))fail('Cambió el seguimiento de esta tarea. Recargá para revisar el bloqueo o pedido actualizado.',409);};
  const closeTaskFollowup=(t:Row,note:string,cancelled=false)=>{for(const issue of activeTaskIssues(d.issues,t.id)){issue.status=cancelled?'Descartada':'Resuelta';issue.resolutionNote=note;issue.resolvedWithTask=true;}t.followupRevision=(t.followupRevision??0)+1;};
+ const completionTimestamp=(completedOn:string)=>{
+  validDate(completedOn,'Fecha de finalización',true);
+  if(completedOn>today)fail('La fecha de finalización no puede ser posterior a hoy.');
+  return completedOn===today?at:completedOn+'T12:00:00.000Z';
+ };
  const transition=(t:Row,status:string,note:string,evidence?:string,completedOn?:string)=>{
   if(!taskStatuses.includes(status))fail('Estado de tarea inválido.');if(!taskEditor(t)&&!(t.status==='Para validar'&&actorId===t.validatorId))fail('No podés actualizar esta tarea.',403);
   if(t.archived)fail('Restaurá la tarea archivada antes de modificarla.');
@@ -127,11 +132,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   if(status==='Terminada'){
    required(note||evidence,'Resolución o evidencia');
    if(t.requiresEvidence&&!hasEvidence)fail('Esta entrega requiere un enlace de evidencia.');
-   if(completedOn!==undefined){
-    validDate(completedOn,'Fecha de finalización',true);
-    if(completedOn>today)fail('La fecha de finalización no puede ser posterior a hoy.');
-   }
-   t.completedAt=completedOn&&completedOn!==today?completedOn+'T12:00:00.000Z':at;
+   t.completedAt=completedOn===undefined?at:completionTimestamp(completedOn);
    if(t.status==='Para validar'){t.validatedBy=actorId;t.validatedAt=at;}
   }
   if(status==='Cancelada'||terminals.includes(t.status)||status==='Pendiente'&&t.status==='En curso')required(note||a.reason,'Motivo del cambio');
@@ -385,6 +386,16 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   result={id:row.id,...(interventionId?{interventionId}:{})};break;
  }
  case 'transition_task':{const t=get('tasks',command.entityId!);version(t);transition(t,a.status,a.note??'',a.evidence,a.completedOn);break;}
+ case 'correct_task_completion':{
+  const task=get('tasks',command.entityId!);
+  if(!taskEditor(task))fail('No podés actualizar esta tarea.',403);
+  version(task);
+  if(task.status!=='Terminada')fail('Solo podés corregir la fecha de una tarea terminada.');
+  const completedAt=completionTimestamp(a.completedOn);
+  if(a.completedOn===taskCompletionDay(task))return {state:input,result:{id:task.id}};
+  task.completedAt=completedAt;
+  result={id:task.id};break;
+ }
  case 'bulk_tasks':{
   if(!Array.isArray(a.taskIds)||!a.taskIds.length||a.taskIds.length>100)fail('Seleccioná entre 1 y 100 tareas.');
   const results:any[]=[];for(const id of [...new Set(a.taskIds)] as string[]){const t=d.tasks.find(t=>t.id===id);if(!t){results.push({id,ok:false,error:'No disponible'});continue;}const previous=structuredClone(t),notificationCount=d.notifications.length;try{if(t.archived)fail('Registro archivado');if(a.versions?.[id]!==t.version)fail('La versión cambió.',409);if(!taskEditor(t))fail('Sin permiso para esta tarea.',403);if(a.status)transition(t,a.status,a.note??'');if(a.tags){if(!Array.isArray(a.tags))fail('Etiquetas inválidas.');for(const tag of a.tags)if(!d.catalogs.some(c=>c.id===tag&&c.type==='Etiqueta'&&c.active))fail('Etiqueta no disponible.');t.tags=[...new Set([...(t.tags??[]),...a.tags])];}results.push({id,title:t.title,ok:true});}catch(e){d.tasks[d.tasks.findIndex(x=>x.id===id)]=previous;d.notifications.splice(notificationCount);results.push({id,title:t.title,ok:false,error:(e as Error).message});}}result={results};break;
