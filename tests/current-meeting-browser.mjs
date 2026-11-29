@@ -11,6 +11,7 @@ const emails={persona01:'coord@example.edu',persona05:'member@example.edu'};
 let state=institutionalState(workspace,emails,emails.persona01,now),actor='persona01',displayToday=today;
 for(const id of Object.keys(emails))state.data.members.find(member=>member.id===id).authUserId='verified-'+id;
 state.data.tasks.push({id:'own-task',version:1,title:'Preparar entrega de prueba',code:'T101',ownerId:'persona01',status:'Pendiente'});
+state.data.projects.push({id:'project-test',version:1,title:'Proyecto de prueba',status:'Activo'});
 state.data.meetings=[{id:'m1',version:1,title:'Reunión histórica de prueba',date:addDays(old,1)+'T10:00',weekId:addDays(old,-7),planningWeekId:old,status:'Borrador',attendees:['persona01','persona05'],durations:[5,15,15,10],teamPriorities:[]}];
 state.data.tasks.push(
  {id:'done-no-plan',version:1,title:'Entrega completada sin planificación',code:'T102',ownerId:'persona01',status:'Terminada',completedAt:weekBounds(previous).start+'T15:00:00Z',panelPriority:false},
@@ -18,7 +19,7 @@ state.data.tasks.push(
  {id:'own-planned',version:1,title:'Entrega propia de esta semana',code:'T104',ownerId:'persona01',status:'Pendiente'},
  {id:'other-planned',version:1,title:'Entrega de otra persona para esta semana',code:'T105',ownerId:'persona05',status:'Pendiente'},
  {id:'earlier-task',version:1,title:'Entrega anterior al período revisado',ownerId:'persona01',status:'Terminada',completedAt:weekBounds(previous).start+'T02:59:59Z',panelPriority:false},
- {id:'done-late',version:1,title:'Entrega completada después',ownerId:'persona01',status:'Terminada',dueDate:addDays(weekBounds(previous).end,-1),completedAt:weekBounds(current).start+'T03:00:00Z',panelPriority:false},
+ {id:'done-late',version:1,title:'Entrega completada después',ownerId:'persona01',projectId:'project-test',status:'Terminada',dueDate:addDays(weekBounds(previous).end,-1),completedAt:weekBounds(current).start+'T03:00:00Z',panelPriority:false},
  {id:'unfinished',version:1,title:'Entrega de la semana pasada pendiente',ownerId:'persona01',status:'Pendiente',dueDate:addDays(weekBounds(previous).end,-1),panelPriority:false}
 );
 state.data.plans.push({id:'own-plan',version:1,weekId:current,ownerId:'persona01',taskSelections:{'own-planned':true}},{id:'other-plan',version:1,weekId:current,ownerId:'persona05',taskSelections:{'other-planned':true}});
@@ -36,7 +37,8 @@ await context.route(origin+'/api/**',async route=>{
  if(path==='/api/state'){const data=await response.json();return route.fulfill({status:response.status,json:{...data,today:displayToday,weekStart:weekStart(displayToday)}});}
  await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
 });
-const selector=()=>page.getByRole('group',{name:'Seleccionar semana',exact:true}),person=()=>page.getByRole('combobox',{name:'Persona del equipo',exact:true}),review=()=>page.getByRole('region',{name:'Semana revisada',exact:true}),planning=()=>page.getByRole('region',{name:'Tareas planificadas',exact:true}),form=()=>page.locator('dialog.form-dialog');
+const selector=()=>page.getByRole('group',{name:'Seleccionar semana',exact:true}),personPicker=()=>page.getByRole('group',{name:'Persona del equipo',exact:true}),review=()=>page.getByRole('region',{name:'Semana revisada',exact:true}),planning=()=>page.getByRole('region',{name:'Tareas planificadas',exact:true}),form=()=>page.locator('dialog.form-dialog');
+const person=id=>personPicker().getByRole('button',{name:id==='all'?'Todo el equipo':state.data.members.find(member=>member.id===id).name,exact:true});
 const reviewRow=title=>review().getByRole('article').filter({has:page.getByRole('button',{name:title,exact:true})});
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 async function periods(review,planning){await page.waitForFunction(([a,b])=>{const texts=[...document.querySelectorAll('.meeting-workspace .meeting-column-heading p')].map(node=>node.textContent);return texts[0]===a&&texts[1]===b;},[rangeLabel(review),rangeLabel(planning)]);}
@@ -51,31 +53,49 @@ try{
   assert.equal(await page.getByRole('button',{name:'Agregar prioridad del equipo',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Iniciar reunión',exact:true}).count(),0);
   await page.screenshot({path:'test-results/portfolio-current-meeting-preview.png',fullPage:true});
  });
+ await check('Los avatares son circulares y muestran quién está seleccionado, también con teclado',async()=>{
+  await personPicker().waitFor();
+  assert.equal(await page.getByRole('combobox',{name:'Persona del equipo',exact:true}).count(),0);
+  assert.equal(await person(actor).getAttribute('aria-pressed'),'true');
+  const avatar=await person('persona05').locator('.person-avatar').boundingBox();
+  assert.ok(avatar&&Math.abs(avatar.width-avatar.height)<=1);
+  await person('persona05').press('Enter');assert.equal(await person('persona05').getAttribute('aria-pressed'),'true');assert.equal(await person(actor).getAttribute('aria-pressed'),'false');
+  await person(actor).press('Space');assert.equal(await person(actor).getAttribute('aria-pressed'),'true');assert.equal(commands.length,0);
+ });
  await check('La planificación personal apunta a esta semana aun sin una reunión creada',async()=>{
   await page.getByRole('button',{name:'Planificar mi prioridad',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso',{exact:true}).inputValue(),weekBounds(current).start);await form().getByRole('button',{name:'Cancelar',exact:true}).click();assert.equal(commands.length,0);
  });
  await check('Las tildes y cruces reflejan el resultado dentro de la semana pasada',async()=>{
   const done=reviewRow('Entrega completada sin planificación'),late=reviewRow('Entrega completada después'),pending=reviewRow('Entrega de la semana pasada pendiente');
   assert.equal(await done.count(),1);assert.equal(await done.locator('.meeting-outcome.done').textContent(),'Terminada');
-  assert.match(await late.locator('.meeting-outcome.missed').textContent(),/Terminada después/);
-  assert.match(await pending.locator('.meeting-outcome.missed').textContent(),/No terminada/);
+  const lateBadge=late.locator('.meeting-outcome.late'),pendingBadge=pending.locator('.meeting-outcome.missed');
+  assert.match(await lateBadge.textContent(),/Terminada después/);
+  assert.equal(await late.getByText('Proyecto de prueba',{exact:true}).count(),1);
+  assert.match(await pendingBadge.textContent(),/No terminada/);
+  const lateColor=await lateBadge.evaluate(node=>getComputedStyle(node).backgroundColor);
+  const missedColor=await pendingBadge.evaluate(node=>getComputedStyle(node).backgroundColor);
+  const [red,green,blue]=lateColor.match(/\d+/g).map(Number);
+  assert.ok(red>=green&&green>blue+8,'El fondo de una finalización tardía debe ser amarillo');
+  assert.notEqual(lateColor,missedColor);
+  const titleBox=await late.getByRole('button',{name:'Entrega completada después',exact:true}).boundingBox(),badgeBox=await lateBadge.boundingBox(),rowBox=await late.boundingBox();
+  assert.ok(titleBox&&badgeBox&&rowBox&&rowBox.height<=90&&Math.abs(titleBox.y-badgeBox.y)<=20&&badgeBox.x>titleBox.x);
   assert.equal(await review().getByText('Entrega anterior al período revisado',{exact:true}).count(),0);assert.equal(state.data.commitments.length,0);assert.equal(commands.length,0);
   await planning().getByRole('button',{name:'Entrega propia de esta semana',exact:true}).waitFor();assert.equal(await planning().getByText('Entrega de otra persona para esta semana',{exact:true}).count(),0);
  });
  await check('El selector global cambia ambas semanas, mantiene las prioridades del equipo y no modifica datos',async()=>{
-  const before=JSON.stringify(state),count=commands.length;await person().selectOption('persona05');assert.equal(await review().getByText('Entrega completada sin planificación',{exact:true}).count(),0);
+  const before=JSON.stringify(state),count=commands.length;await person('persona05').click();assert.equal(await review().getByText('Entrega completada sin planificación',{exact:true}).count(),0);
   await planning().getByRole('button',{name:'Entrega de otra persona para esta semana',exact:true}).waitFor();assert.equal(await planning().getByText('Entrega propia de esta semana',{exact:true}).count(),0);
   await page.getByRole('region',{name:'Prioridades del equipo',exact:true}).waitFor();assert.equal(await page.getByRole('combobox',{name:'Revisar compromisos de',exact:true}).count(),0);
   const task=state.data.tasks.find(task=>task.id==='other-done');state=execute(state,'persona05',{id:crypto.randomUUID(),kind:'transition_task',entityId:task.id,expectedVersion:task.version,data:{status:'Terminada',completedOn:weekBounds(previous).start,note:'Entrega terminada por la responsable'}},now).state;
-  await refresh();await review().getByRole('button',{name:'Entrega de otra persona',exact:true}).waitFor();assert.equal(await person().inputValue(),'persona05');assert.equal(state.data.commitments.length,0);
-  const completed=JSON.stringify(state);await person().selectOption('all');await review().getByRole('button',{name:'Entrega completada sin planificación',exact:true}).waitFor();await review().getByRole('button',{name:'Entrega de otra persona',exact:true}).waitFor();
+  await refresh();await review().getByRole('button',{name:'Entrega de otra persona',exact:true}).waitFor();assert.equal(await person('persona05').getAttribute('aria-pressed'),'true');assert.equal(state.data.commitments.length,0);
+  const completed=JSON.stringify(state);await person('all').click();await review().getByRole('button',{name:'Entrega completada sin planificación',exact:true}).waitFor();await review().getByRole('button',{name:'Entrega de otra persona',exact:true}).waitFor();
   await planning().getByRole('button',{name:'Entrega propia de esta semana',exact:true}).waitFor();await planning().getByRole('button',{name:'Entrega de otra persona para esta semana',exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Planificar tarea',exact:true}).count(),0);assert.equal(JSON.stringify(state),completed);assert.equal(commands.length,count);assert.notEqual(before,completed);await person().selectOption('persona01');
+  assert.equal(await page.getByRole('button',{name:'Planificar tarea',exact:true}).count(),0);assert.equal(JSON.stringify(state),completed);assert.equal(commands.length,count);assert.notEqual(before,completed);await person('persona01').click();
  });
  await check('Los accesos a Mi semana conservan la persona y el período elegidos',async()=>{
   await page.getByRole('button',{name:'Ver semana pasada',exact:true}).click();const done=page.locator('.weekly-selected').getByRole('article',{name:'Entrega completada sin planificación',exact:true});await done.waitFor();await done.getByText('Terminada',{exact:true}).waitFor();assert.equal(await done.getByRole('button',{name:/Detallar avance semanal|Quitar de esta semana/}).count(),0);
-  await page.locator('.sidebar').getByRole('button',{name:'Reunión semanal',exact:true}).click();await person().selectOption('persona05');await page.getByRole('button',{name:'Ver esta semana',exact:true}).click();await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).waitFor();assert.equal(await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).inputValue(),'persona05');assert.equal(await selector().locator('strong').textContent(),rangeLabel(current));
-  await page.locator('.sidebar').getByRole('button',{name:'Reunión semanal',exact:true}).click();await periods(previous,current);assert.equal(await person().inputValue(),'persona01');
+  await page.locator('.sidebar').getByRole('button',{name:'Reunión semanal',exact:true}).click();await person('persona05').click();await page.getByRole('button',{name:'Ver esta semana',exact:true}).click();await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).waitFor();assert.equal(await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).inputValue(),'persona05');assert.equal(await selector().locator('strong').textContent(),rangeLabel(current));
+  await page.locator('.sidebar').getByRole('button',{name:'Reunión semanal',exact:true}).click();await periods(previous,current);assert.equal(await person('persona01').getAttribute('aria-pressed'),'true');
  });
  await check('La selección histórica se conserva al actualizar y el acceso lateral vuelve a esta semana',async()=>{
   for(let index=0;index<4;index++)await selector().getByRole('button',{name:'Semana anterior',exact:true}).click();await periods(addDays(old,-7),old);await refresh();await periods(addDays(old,-7),old);assert.equal(await selector().locator('strong').textContent(),rangeLabel(old));
@@ -96,11 +116,11 @@ try{
   await page.screenshot({path:'test-results/portfolio-current-meeting-open.png',fullPage:true});
  });
  await check('Coordinación planifica para la persona elegida y la tarea conserva una sola fila',async()=>{
-  await person().selectOption('persona05');await page.getByRole('button',{name:'Planificar tarea',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso',{exact:true}).inputValue(),weekBounds(current).start);
+  await person('persona05').click();await page.getByRole('button',{name:'Planificar tarea',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso',{exact:true}).inputValue(),weekBounds(current).start);
   assert.deepEqual(await form().getByLabel('Tarea a la que pertenece',{exact:true}).locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value)),['other-planned']);
   await form().getByLabel('¿Qué vas a lograr esta semana?',{exact:true}).fill('Confirmar entrega de prueba');await form().getByLabel('Motivo del cambio',{exact:true}).fill('Planificación acordada con la responsable');await save('Crear compromiso semanal');
   assert.equal(state.data.commitments.at(-1).ownerId,'persona05');assert.equal(state.data.commitments.at(-1).weekId,current);assert.equal(await planning().getByRole('button',{name:'Entrega de otra persona para esta semana',exact:true}).count(),1);
-  await page.getByText('Validar la entrega de prueba',{exact:true}).waitFor();await person().selectOption('persona01');
+  await page.getByText('Validar la entrega de prueba',{exact:true}).waitFor();await person('persona01').click();
  });
  await check('El selector compartido avanza períodos sin crear reuniones y vuelve a la semana actual',async()=>{
   const before=JSON.stringify(state.data.meetings),count=commands.length;await selector().getByRole('button',{name:'Semana siguiente',exact:true}).click();await periods(current,next);assert.equal(await review().getByText('Entrega completada sin planificación',{exact:true}).count(),0);
@@ -118,7 +138,7 @@ try{
  });
  await check('Un integrante ve los períodos actuales y el diseño móvil no desborda',async()=>{
   actor='persona05';await page.reload();await selector().waitFor();await periods(current,next);assert.equal(await page.getByRole('button',{name:'Nueva reunión',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Agregar prioridad del equipo',exact:true}).count(),0);
-  await person().selectOption('persona01');assert.equal(await page.getByRole('button',{name:'Planificar tarea',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Registrar resultado',exact:true}).count(),0);
+  await person('persona01').click();assert.equal(await page.getByRole('button',{name:'Planificar tarea',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Registrar resultado',exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await page.screenshot({path:'test-results/portfolio-current-meeting-mobile.png',fullPage:true});
  });
  assert.deepEqual(state.data.meetings.find(meeting=>meeting.id==='m1'),historical);assert.equal(JSON.stringify(state.snapshots),snapshots);assert.deepEqual(errors,[]);
