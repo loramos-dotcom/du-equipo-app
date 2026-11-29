@@ -2,10 +2,16 @@ import type {Row,State} from './model.ts';
 import {addDays,dateInBA,firstSundayWeek,weekBounds,weekStart} from './model.ts';
 import {panelPriority} from './task-priority.ts';
 
+export function taskCompletionDay(task:Row){
+ if(task.status!=='Terminada'||typeof task.completedAt!=='string'||!task.completedAt)return '';
+ const completedAt=new Date(task.completedAt);
+ if(!Number.isFinite(completedAt.getTime()))return '';
+ return /^\d{4}-\d{2}-\d{2}$/.test(task.completedAt)?task.completedAt:dateInBA(completedAt);
+}
+
 export function completedInWeek(task:Row,weekId:string){
- if(task.status!=='Terminada'||!task.completedAt)return false;
- const completedAt=new Date(task.completedAt);if(!Number.isFinite(completedAt.getTime()))return false;
- return weekStart(dateInBA(completedAt))===weekId;
+ const day=taskCompletionDay(task);
+ return !!day&&weekStart(day)===weekId;
 }
 export type WeekTask={task:Row;commitment?:Row;priority:boolean;collaboration?:boolean;carried?:boolean};
 

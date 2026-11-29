@@ -3,9 +3,10 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {PointerEvent} from 'react';
 import {ArrowRight,Check,Clock,Flag,GripVertical,Plus,Pencil,Trash2,Minus,X} from 'lucide-react';
 import type {Collection,Row,State} from '../shared/model';
-import {addDays,dateInBA,rangeLabel,weekBounds,weekStart} from '../shared/model';
+import {addDays,rangeLabel,weekBounds,weekStart} from '../shared/model';
 import {meetingWeekWork,meetingWorkRows} from '../shared/meetings';
 import type {MeetingWork,TeamTaskPriority} from '../shared/meetings';
+import {taskCompletionDay} from '../shared/weekly-tasks';
 import {managementAreaKey} from '../shared/project-portfolios';
 import {projectAreaLabels} from './gestion/du-portfolio';
 import Avatar from './Avatar';
@@ -19,9 +20,8 @@ type PriorityDrag={task:Row;source:HTMLSpanElement;pointerId:number;start:Point;
 function reviewOutcome(task:Row|undefined,commitment:Row|undefined,weekId:string){
  if(commitment?.outcome&&commitment.outcome!=='Sin actualización')return {label:commitment.outcome,done:commitment.outcome==='Cumplido'};
  if(task?.status==='Terminada'){
-  const completedAt=new Date(task.completedAt);
-  if(!task.completedAt||!Number.isFinite(completedAt.getTime()))return {label:'Terminada',done:true};
-  const day=dateInBA(completedAt),{start,end}=weekBounds(weekId);
+  const day=taskCompletionDay(task),{start,end}=weekBounds(weekId);
+  if(!day)return {label:'Terminada',done:true};
   if(day>=end)return {label:'Terminada después',done:false,late:true};
   return {label:day<start?'Terminada antes':'Terminada',done:true};
  }

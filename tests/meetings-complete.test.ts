@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {seed} from '../shared/seed.ts';
 import {execute,minutesText} from '../shared/domain.ts';
 import {compareVersions} from '../shared/versions.ts';
-import {meetingWeekWork,meetingWorkRows} from '../shared/meetings.ts';
+import {meetingWeekWork,meetingWorkRows,weeklyTeamTaskPriorities} from '../shared/meetings.ts';
+import {dateInBA} from '../shared/model.ts';
 import type {State} from '../shared/model.ts';
 const now=new Date('2026-10-21T13:00:00Z');
 function call(s:State,kind:string,data:any,entity?:any,entityId?:string,expectedVersion?:number,actor='persona01'){return execute(s,actor,{id:crypto.randomUUID(),kind,data,entity,entityId,expectedVersion},now);}
@@ -136,4 +137,51 @@ test('La minuta conserva la prioridad de la tarea y su título al cerrar la reun
  const priority=s.snapshots.at(-1)!.payload.workPriorities[0];
  assert.equal(priority.taskId,task.id);
  assert.equal(priority.text,task.title);
+});
+
+test('Una tarea terminada el sábado queda en la revisión anterior aunque se registre el domingo',()=>{
+ const savedAt=new Date('2026-11-29T03:05:00Z'),today=dateInBA(savedAt),previous='2026-11-23',current='2026-11-30';
+ const s=seed(new Date('2026-11-28T13:00:00Z')),ownerId='persona05',task=s.data.tasks.find(row=>row.id==='t1')!;
+ s.data.plans.push({id:'current-plan',version:1,weekId:current,ownerId,taskSelections:{[task.id]:true}});
+ s.data.commitments.push({id:'current-commitment',version:1,weekId:current,ownerId,taskId:task.id,result:'Seguimiento previsto para esta semana'});
+ const currentWeek=s.data.weeks.find(row=>row.id===current)!;
+ currentWeek.teamTaskPriorities=[{id:'current-priority',taskId:task.id,text:task.title}];
+ const {state}=execute(s,ownerId,{id:'backdate-completion',kind:'transition_task',entityId:task.id,expectedVersion:task.version,data:{
+  status:'Terminada',completedOn:'2026-11-28',note:'Entrega completada'
+ }},savedAt);
+ const review=meetingWorkRows(meetingWeekWork(state,previous,today,true),ownerId);
+ const completed=review.find(row=>row.task?.id===task.id)?.task;
+ assert.equal(completed?.status,'Terminada');
+ assert.equal(dateInBA(new Date(completed?.completedAt)),'2026-11-28');
+ const planning=meetingWeekWork(state,current,today);
+ assert.ok(!meetingWorkRows(planning,ownerId).some(row=>row.task?.id===task.id||row.commitment?.taskId===task.id));
+ assert.ok(!weeklyTeamTaskPriorities(state,current).some(priority=>priority.taskId===task.id));
+ assert.deepEqual(state.data.plans,s.data.plans);
+ assert.deepEqual(state.data.commitments,s.data.commitments);
+ assert.deepEqual(state.data.weeks,s.data.weeks);
+});
+
+test('La fecha de una tarea terminada se corrige sin reabrirla y queda auditada',()=>{
+ const savedAt=new Date('2026-11-29T12:00:00Z'),correctedAt=new Date('2026-11-29T15:00:00Z'),today=dateInBA(correctedAt);
+ const s=seed(new Date('2026-11-28T13:00:00Z')),task=s.data.tasks.find(row=>row.id==='t2')!;
+ task.status='Terminada';task.completedAt=savedAt.toISOString();task.validatedAt=savedAt.toISOString();task.validatedBy='persona01';
+ const correct=(completedOn:string,actor='persona05',expectedVersion=task.version)=>execute(s,actor,{
+  id:'correct-completion',kind:'correct_task_completion',entityId:task.id,expectedVersion,data:{completedOn}
+ },correctedAt).state;
+ assert.throws(()=>correct('2026-11-28','persona04'),{status:403});
+ assert.throws(()=>correct('2026-11-28','persona05',task.version+1),{status:409});
+ assert.throws(()=>correct('2026-11-30'),/posterior a hoy/);
+ const state=correct('2026-11-28'),updated=state.data.tasks.find(row=>row.id===task.id)!;
+ assert.equal(dateInBA(new Date(updated.completedAt)),'2026-11-28');
+ assert.equal(updated.status,'Terminada');
+ assert.equal(updated.validatedAt,task.validatedAt);
+ assert.equal(updated.validatedBy,task.validatedBy);
+ assert.deepEqual(state.data.commitments,s.data.commitments);
+ assert.deepEqual(state.snapshots,s.snapshots);
+ const audit=state.audit.find(event=>event.entityId===task.id);
+ assert.equal(audit?.at,correctedAt.toISOString());
+ assert.equal(audit?.before?.completedAt,savedAt.toISOString());
+ assert.equal(audit?.after?.completedAt,updated.completedAt);
+ assert.ok(meetingWorkRows(meetingWeekWork(state,'2026-11-23',today,true),'persona05').some(row=>row.task?.id===task.id));
+ assert.ok(!meetingWorkRows(meetingWeekWork(state,'2026-11-30',today),'persona05').some(row=>row.task?.id===task.id));
 });
