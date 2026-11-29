@@ -1,14 +1,39 @@
 import {workLabel,workName,workSnapshotRows} from './work.ts';
-import {dateInBA} from './model.ts';
-import {weeklyTasks} from './weekly-tasks.ts';
+import {addDays,dateInBA,weekBounds,weekStart} from './model.ts';
+import {completedInWeek,weeklyTasks} from './weekly-tasks.ts';
 import type {Row,State} from './model.ts';
-export const meetingSegments=[['advanceMinutes','Avances',5],['decisionMinutes','Decisiones y bloqueos',15],['teamMinutes','Revisión del equipo',15],['planningMinutes','Próxima semana',10]] as const;
+export const meetingSegments=[['advanceMinutes','Avances',5],['decisionMinutes','Decisiones y bloqueos',15],['teamMinutes','Revisión del equipo',15],['planningMinutes','Planificación',10]] as const;
 export type MeetingWork={commitments:Row[];tasks:Row[];closed:boolean;weekTaskIds?:Record<string,string[]>;projects?:Row[];areas?:Row[];members?:Row[]};
-export function meetingWeekWork(state:State,weekId:string,today=dateInBA()):MeetingWork{
+
+export function meetingPeriods(meeting:Row){
+ const planningWeekId=meeting.planningWeekId||(meeting.weekId?addDays(meeting.weekId,7):weekStart(meeting.date.slice(0,10)));
+ return {weekId:meeting.weekId||addDays(planningWeekId,-7),planningWeekId};
+}
+
+function reviewTaskSelection(state:State,weekId:string){
+ const {start,end}=weekBounds(weekId);
+ const localDay=(stamp?:string)=>stamp&&Number.isFinite(Date.parse(stamp))?dateInBA(new Date(stamp)):'';
+ const tasks=state.data.tasks.flatMap(task=>{
+  const completed=completedInWeek(task,weekId);
+  if(localDay(task.createdAt)>=end&&!completed)return [];
+  // Keep work that was still open at the cutoff, using its live record for display.
+  if(task.status==='Terminada'&&localDay(task.completedAt)>=end||
+     task.status==='Cancelada'&&localDay(task.cancelledAt)>=start){
+   return [{...task,status:'Pendiente',archived:false}];
+  }
+  return [completed&&task.archived?{...task,archived:false}:task];
+ });
+ return {...state,data:{...state.data,tasks}};
+}
+
+export function meetingWeekWork(state:State,weekId:string,today=dateInBA(),reviewing=false):MeetingWork{
  const week=state.data.weeks.find(w=>w.id===weekId),closed=week?.status==='Cerrada',snapshot=closed?state.snapshots.find(s=>s.kind==='week'&&s.targetId===weekId&&s.version===week.closeVersion)?.payload:null;
  const data=closed?snapshot??{}:state.data,commitments:Row[]=(data.commitments??[]).filter((c:Row)=>c.weekId===weekId&&!c.deletedAt&&!c.archived);
  const owners=[...new Set<string>([...(data.members??[]).map((row:Row)=>row.id),...(data.tasks??[]).map((row:Row)=>row.ownerId),...commitments.map(row=>row.ownerId)].filter(Boolean))];
- const weekTaskIds=Object.fromEntries(owners.map(owner=>[owner,weeklyTasks(state,weekId,owner,today,snapshot).selected.map(row=>row.task.id)]));
+ const pastReview=reviewing&&!closed&&weekId<weekStart(today);
+ const selection=pastReview?reviewTaskSelection(state,weekId):state;
+ const selectionDay=pastReview?addDays(weekBounds(weekId).end,-1):today;
+ const weekTaskIds=Object.fromEntries(owners.map(owner=>[owner,weeklyTasks(selection,weekId,owner,selectionDay,snapshot).selected.map(row=>row.task.id)]));
  const tasks=workSnapshotRows(data.tasks??[],[...Object.values(weekTaskIds).flat(),...commitments.map(row=>row.taskId)]);
  return {commitments,tasks,weekTaskIds,closed,projects:data.projects??[],areas:data.areas??[],members:data.members??[]};
 }

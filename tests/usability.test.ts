@@ -17,15 +17,16 @@ test('La vista automática elige una reunión abierta dentro de esta semana',()=
 test('La vista automática no retrocede al último borrador ni adelanta la semana por falta de reuniones actuales',()=>{
  const meetings:Row[]=[
   {id:'m1',version:1,date:'2026-10-20T10:00',weekId:'2026-10-19',planningWeekId:'2026-10-26',status:'Borrador'},
-  {id:'future',version:1,date:'2026-11-23T10:00',weekId:'2026-11-23',planningWeekId:'2026-11-30',status:'Borrador'},
-  {id:'closed',version:1,date:'2026-11-16T10:00',weekId:'2026-11-16',planningWeekId:'2026-11-23',status:'Cerrada'},
-  {id:'cancelled',version:1,date:'2026-11-17T10:00',weekId:'2026-11-16',planningWeekId:'2026-11-23',status:'Cancelada'},
+  {id:'future',version:1,date:'2026-11-23T10:00',weekId:'2026-11-16',planningWeekId:'2026-11-23',status:'Borrador'},
+  {id:'closed',version:1,date:'2026-11-16T10:00',weekId:'2026-11-09',planningWeekId:'2026-11-16',status:'Cerrada'},
+  {id:'cancelled',version:1,date:'2026-11-17T10:00',weekId:'2026-11-09',planningWeekId:'2026-11-16',status:'Cancelada'},
   {id:'calendar',version:1,date:'2026-11-18T10:00',calendarEventKey:'event',status:'Borrador'},
-  {id:'different-review',version:1,date:'2026-11-19T10:00',weekId:'2026-11-09',planningWeekId:'2026-11-16',status:'Borrador'},
-  {id:'different-planning',version:1,date:'2026-11-20T10:00',weekId:'2026-11-16',planningWeekId:'2026-11-30',status:'Borrador'}
+  {id:'different-review',version:1,date:'2026-11-19T10:00',weekId:'2026-11-02',planningWeekId:'2026-11-16',status:'Borrador'},
+  {id:'different-planning',version:1,date:'2026-11-20T10:00',weekId:'2026-11-09',planningWeekId:'2026-11-30',status:'Borrador'},
+  {id:'legacy-pair',version:1,date:'2026-11-20T10:00',weekId:'2026-11-16',planningWeekId:'2026-11-23',status:'Borrador'}
  ],before=structuredClone(meetings);
  assert.equal(preferredMeeting(meetings,'2026-11-16'),'');
- const current:Row={id:'current',version:1,date:'2026-11-18T10:00',weekId:'2026-11-16',planningWeekId:'2026-11-23',status:'En curso'};
+ const current:Row={id:'current',version:1,date:'2026-11-18T10:00',weekId:'2026-11-09',planningWeekId:'2026-11-16',status:'En curso'};
  assert.equal(preferredMeeting([...meetings,current],'2026-11-16'),'current');
  assert.equal(preferredMeeting([...meetings,current],'2026-11-22'),'current');
  assert.equal(preferredMeeting([...meetings,current],'2026-11-23'),'future');
