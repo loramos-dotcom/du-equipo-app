@@ -83,7 +83,7 @@ export async function api(request:Request,store:Store,key:string,access:Access={
   if(path==='/api/command-status'&&request.method==='GET'){publicState(context(state),actorId);const id=url.searchParams.get('id')??'',receipt=Object.hasOwn(state.receipts,id)?state.receipts[id]:null;return json(receipt&&receipt.actorId===actorId?{found:true,result:receipt.result,state:publicState(context(state),actorId)}:{found:false});}
   if(path==='/api/command'&&request.method==='POST'){
    const raw=await request.text();if(raw.length>1000000)throw new DomainError('La solicitud es demasiado grande.',413);const command=JSON.parse(raw) as Command;
-   const attempts=['create','update','task_status','upsert_commitment','record_outcome','save_preference'].includes(command?.kind)?4:1;
+   const attempts=['create','update','task_status','upsert_commitment','record_outcome','save_preference','weekly_task_priority'].includes(command?.kind)?4:1;
    for(let attempt=0;attempt<attempts;attempt++){
     const {state:next,result}=execute(context(state),actorId,command);if(next.revision===state.revision||await store.save(key,state.revision,next))return json({state:publicState(context(next),actorId),result});
     if(attempt+1<attempts){await new Promise(resolve=>setTimeout(resolve,5+Math.random()*25));const current=await store.load(key,{history:!store.history,receiptIds:[command.id]});if(!current)throw Error('storage');if(access.mode==='team')authorizedMember(current,access.identity);state=current;}

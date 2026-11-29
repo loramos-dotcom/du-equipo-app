@@ -23,7 +23,7 @@ state.data.tasks.push(
  {id:'unfinished',version:1,title:'Entrega de la semana pasada pendiente',ownerId:'persona01',status:'Pendiente',dueDate:addDays(weekBounds(previous).end,-1),panelPriority:false}
 );
 state.data.plans.push({id:'own-plan',version:1,weekId:current,ownerId:'persona01',taskSelections:{'own-planned':true}},{id:'other-plan',version:1,weekId:current,ownerId:'persona05',taskSelections:{'other-planned':true}});
-const historical=structuredClone(state.data.meetings[0]),snapshots=JSON.stringify(state.snapshots),commands=[];
+const initialState=structuredClone(state),historical=structuredClone(state.data.meetings[0]),snapshots=JSON.stringify(state.snapshots),commands=[];
 const store={load:async()=>structuredClone(state),create:async()=>{throw Error('No implicit workspace');},save:async(_key,revision,nextState)=>{if(state.revision!==revision)return false;state=structuredClone(nextState);return true;}};
 const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[],passed=[];
 page.setDefaultTimeout(10000);page.on('pageerror',error=>errors.push(error.message));await mkdir('test-results',{recursive:true});
@@ -141,6 +141,47 @@ try{
   await person('persona01').click();assert.equal(await page.getByRole('button',{name:'Planificar tarea',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Registrar resultado',exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await page.screenshot({path:'test-results/portfolio-current-meeting-mobile.png',fullPage:true});
  });
- assert.deepEqual(state.data.meetings.find(meeting=>meeting.id==='m1'),historical);assert.equal(JSON.stringify(state.snapshots),snapshots);assert.deepEqual(errors,[]);
+ assert.deepEqual(state.data.meetings.find(meeting=>meeting.id==='m1'),historical);assert.equal(JSON.stringify(state.snapshots),snapshots);
+ await check('Arrastrar una tarea semanal guarda una prioridad vinculada, incluso sin una reunión abierta',async()=>{
+  state=structuredClone(initialState);actor='persona01';displayToday=today;
+  await page.setViewportSize({width:1440,height:1000});await page.reload();await selector().waitFor();await periods(previous,current);
+  await page.getByText('Sin reunión abierta',{exact:true}).waitFor();
+  await person('persona05').click();
+  const priorities=page.getByRole('region',{name:'Prioridades del equipo',exact:true});
+  const title='Entrega de otra persona para esta semana';
+  const plannedTask=planning().getByRole('article').filter({has:page.getByRole('button',{name:title,exact:true})});
+  const grip=plannedTask.locator('[data-priority-drag]');
+  const count=commands.length,originalTask=structuredClone(state.data.tasks.find(task=>task.id==='other-planned'));
+  await grip.scrollIntoViewIfNeeded();
+  const source=await grip.boundingBox(),target=await priorities.boundingBox();assert.ok(source&&target);
+  await page.mouse.move(source.x+source.width/2,source.y+source.height/2);await page.mouse.down();
+  try{
+   await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:12});
+   await priorities.and(page.locator('.is-priority-over')).waitFor();
+  }finally{await page.mouse.up();}
+  const linked=priorities.getByRole('button',{name:title,exact:true});await linked.waitFor();
+  assert.equal(await linked.count(),1);assert.equal(commands.length,count+1);
+  assert.equal(commands.at(-1).kind,'weekly_task_priority');
+  assert.deepEqual(commands.at(-1).data,{weekId:current,taskId:originalTask.id,selected:true});
+  assert.deepEqual(state.data.weeks.find(week=>week.id===current).teamTaskPriorities.map(item=>item.taskId),[originalTask.id]);
+  assert.equal(await plannedTask.getByRole('button',{name:title,exact:true}).count(),1);
+  assert.equal(await grip.count(),0);await plannedTask.getByRole('img',{name:'Prioridad del equipo',exact:true}).waitFor();
+  assert.deepEqual(state.data.tasks.filter(task=>task.id===originalTask.id),[originalTask]);
+  assert.deepEqual(state.data.meetings,initialState.data.meetings);
+  await page.reload();await linked.waitFor();assert.equal(commands.length,count+1);
+  const ownTitle='Entrega propia de esta semana';
+  await planning().getByRole('button',{name:'Agregar a prioridades del equipo: '+ownTitle,exact:true}).press('Enter');
+  await priorities.getByRole('button',{name:ownTitle,exact:true}).waitFor();assert.equal(commands.length,count+2);
+  await linked.click();await page.locator('.detail-sheet').getByRole('heading',{name:title,exact:true}).waitFor();
+  await page.getByRole('button',{name:'Cerrar detalle',exact:true}).click();
+  await priorities.getByRole('button',{name:'Eliminar prioridad '+title,exact:true}).click();
+  await form().getByLabel('Confirmo que quiero quitar esta tarea de las prioridades',{exact:true}).check();
+  await save('Quitar prioridad');await linked.waitFor({state:'detached'});
+  await person('persona05').click();await grip.waitFor();
+  assert.equal(commands.at(-1).kind,'weekly_task_priority');
+  assert.equal(commands.at(-1).data.taskId,originalTask.id);assert.equal(commands.at(-1).data.selected,false);
+  assert.deepEqual(state.data.tasks.filter(task=>task.id===originalTask.id),[originalTask]);
+ });
+ assert.deepEqual(errors,[]);
  await writeFile('test-results/current-meeting-browser.json',JSON.stringify({passed,errors},null,2));console.log('PASS '+passed.length+' recorridos de reunión semanal');
 }catch(error){console.error('Formulario de prueba:',await page.locator('dialog[open]').allInnerTexts());await page.screenshot({path:'test-results/portfolio-current-meeting-failure.png',fullPage:true});throw error;}finally{await browser.close();}

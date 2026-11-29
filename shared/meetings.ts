@@ -4,6 +4,15 @@ import {completedInWeek,weeklyTasks} from './weekly-tasks.ts';
 import type {Row,State} from './model.ts';
 export const meetingSegments=[['advanceMinutes','Avances',5],['decisionMinutes','Decisiones y bloqueos',15],['teamMinutes','Revisión del equipo',15],['planningMinutes','Planificación',10]] as const;
 export type MeetingWork={commitments:Row[];tasks:Row[];closed:boolean;weekTaskIds?:Record<string,string[]>;projects?:Row[];areas?:Row[];members?:Row[]};
+export type TeamTaskPriority={id:string;taskId:string;text:string;updatedAt?:string;updatedBy?:string};
+
+export function weeklyTeamTaskPriorities(state:State,weekId:string):TeamTaskPriority[]{
+ const priorities:TeamTaskPriority[]=state.data.weeks.find(week=>week.id===weekId)?.teamTaskPriorities??[];
+ return priorities.map(priority=>{
+  const task=state.data.tasks.find(task=>task.id===priority.taskId&&!task.deletedAt);
+  return task?{...priority,text:task.title}:priority;
+ });
+}
 
 export function meetingPeriods(meeting:Row){
  const planningWeekId=meeting.planningWeekId||(meeting.weekId?addDays(meeting.weekId,7):weekStart(meeting.date.slice(0,10)));
