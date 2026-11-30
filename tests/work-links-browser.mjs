@@ -22,6 +22,7 @@ await context.route(origin+'/api/**',async route=>{const request=route.request()
  await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
 });
 const form=()=>page.locator('dialog.form-dialog'),detail=()=>page.locator('dialog.detail-sheet');
+async function descriptionText(){return form().getByRole('textbox',{name:'Descripción',exact:true}).evaluate(field=>{if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement)return field.value;if(field.isContentEditable)return field.textContent??'';throw Error('Descripción debe ser un campo de texto editable.');});}
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 async function open(title){await page.locator('.task-name').filter({hasText:title}).click();await detail().waitFor();}
 try{
@@ -30,7 +31,7 @@ try{
   await page.locator('.task-name').filter({hasText:originalChild.title}).waitFor();assert.equal(await page.getByRole('button',{name:/subtarea/i}).count(),0);
   await page.getByRole('button',{name:'Más filtros',exact:true}).click();assert.equal(await page.getByRole('option',{name:'Subtareas',exact:true}).count(),0);assert.equal(await page.getByRole('option',{name:'Trabajos raíz',exact:true}).count(),0);await page.getByRole('button',{name:'Más filtros',exact:true}).click();
   await open(originalChild.title);await detail().getByText(originalChild.description,{exact:true}).waitFor();assert.equal(await detail().getByRole('button',{name:/subtarea/i}).count(),0);
-  await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();assert.equal(await form().getByRole('combobox',{name:'Tarea de la que depende',exact:true}).count(),0);assert.equal(await form().getByRole('combobox',{name:'Proyecto o línea',exact:true}).count(),1);assert.equal(await form().getByLabel('Descripción',{exact:true}).inputValue(),originalChild.description);
+  await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();assert.equal(await form().getByRole('combobox',{name:'Tarea de la que depende',exact:true}).count(),0);assert.equal(await form().getByRole('combobox',{name:'Proyecto o línea',exact:true}).count(),1);assert.equal(await descriptionText(),originalChild.description);
   await form().getByRole('button',{name:'Cancelar',exact:true}).click();await detail().getByRole('button',{name:'Cerrar detalle',exact:true}).click();
  });
  await check('Cerrar la tarea anterior principal conserva la otra tarea abierta y sin cambios',async()=>{
@@ -40,7 +41,7 @@ try{
  });
  await check('Ampliar la descripción conserva identidad y autoría del registro anterior',async()=>{
   await open(originalChild.title);await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();await form().getByLabel('Descripción',{exact:true}).fill(originalChild.description+' — Información ampliada');await form().getByRole('button',{name:'Guardar cambios',exact:true}).click();await form().waitFor({state:'hidden'});
-  const row=state.data.tasks.find(row=>row.id===child);assert.equal(row.id,child);assert.equal(row.ownerId,originalChild.ownerId);assert.equal(row.code,originalChild.code);assert.equal(row.parentTaskId,null);assert.match(row.description,/Información ampliada/);assert.equal(state.audit.findLast(event=>event.entityId===child).before.parentTaskId,parent);
+  const row=state.data.tasks.find(row=>row.id===child);assert.equal(row.id,child);assert.equal(row.ownerId,originalChild.ownerId);assert.equal(row.code,originalChild.code);assert.equal(row.parentTaskId,null);assert.equal(row.description,originalChild.description+' — Información ampliada');assert.equal(state.audit.findLast(event=>event.entityId===child).before.parentTaskId,parent);
  });
  assert.deepEqual(errors,[]);
 }catch(error){await page.screenshot({path:'test-results/flat-tasks-failure.png',fullPage:true});console.error(error.stack);process.exitCode=1;}

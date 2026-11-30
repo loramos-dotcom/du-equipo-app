@@ -1,5 +1,14 @@
 .assistant-launcher{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:7px 11px;border:1px solid #d7e0e8;border-radius:6px;background:#fff;color:#005d83;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
 .assistant-launcher:hover,.assistant-launcher[aria-expanded=true]{background:#edf5f8;border-color:#005d83}
+/* Keep every header action available when the assistant adds another control. */
+.topbar.topbar-with-assistant{min-width:0;gap:16px}
+.topbar-with-assistant .breadcrumbs{min-width:0;flex-shrink:1;flex-wrap:wrap;row-gap:2px}
+.topbar-with-assistant .top-actions{min-width:0;flex:0 1 510px;gap:clamp(6px,1vw,17px)}
+.topbar-with-assistant .top-actions>*:not(.global-search){flex-shrink:0}
+.topbar-with-assistant .global-search{min-width:74px;flex:1 1 170px}
+.topbar-with-assistant .global-search input{min-width:48px;width:100%;flex:1 1 100px}
+@media(min-width:761px) and (max-width:1100px){.topbar-with-assistant .top-actions{gap:7px}.topbar-with-assistant .breadcrumbs{font-size:10px;gap:6px}.topbar-with-assistant .breadcrumbs strong{font-size:10px}.topbar-with-assistant .assistant-launcher{padding:7px 8px}.topbar-with-assistant .assistant-launcher>span{display:none}}
+@media(max-width:760px){.topbar.topbar-with-assistant{display:grid;grid-template-columns:32px minmax(0,1fr) repeat(4,34px);grid-template-rows:36px 34px;gap:6px;height:auto;min-height:96px;padding:8px 14px}.topbar-with-assistant .mobile-menu{grid-column:1;grid-row:1}.topbar-with-assistant .breadcrumbs{grid-column:2;grid-row:1;margin-right:0}.topbar-with-assistant .top-actions{display:contents}.topbar-with-assistant .assistant-launcher{grid-column:3;grid-row:1;justify-content:center;padding:7px}.topbar-with-assistant .assistant-launcher>span{display:none}.topbar-with-assistant .top-actions>.icon{grid-column:4;grid-row:1}.topbar-with-assistant .notification-wrap{grid-column:5;grid-row:1}.topbar-with-assistant .top-actions>.avatar{grid-column:6;grid-row:1;justify-self:center}.topbar-with-assistant .global-search{grid-column:1/-1;grid-row:2;width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;padding:0 9px;gap:7px}.topbar-with-assistant .global-search input{min-height:30px;padding:5px 0}.topbar-with-assistant .top-divider{display:none}}
 .assistant-panel{box-sizing:border-box;position:fixed;inset:12px 12px 12px auto;width:min(540px,calc(100vw - 24px));max-width:none;height:calc(100dvh - 24px);max-height:none;margin:0;padding:0;border:1px solid #d7e0e8;border-top:4px solid #005d83;border-radius:12px;background:#fff;color:#253343;box-shadow:0 16px 70px #18354338;overflow:hidden;font:inherit}
 .assistant-panel[open]{display:flex;flex-direction:column}
 .assistant-panel::backdrop{background:#172e426b;backdrop-filter:blur(2px)}
