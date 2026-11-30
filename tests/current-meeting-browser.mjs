@@ -111,14 +111,14 @@ try{
   await periods(previous,current);assert.equal(await selector().locator('strong').textContent(),rangeLabel(weekStart(displayToday)));
   await page.getByRole('button',{name:'Agregar prioridad del equipo',exact:true}).click();await form().getByLabel('¿Qué necesita impulsar el equipo?',{exact:true}).fill('Validar la entrega de prueba');await save('Guardar prioridad');await page.getByText('Validar la entrega de prueba',{exact:true}).waitFor();
   assert.equal(commands.at(-1).kind,'meeting_priority');assert.equal(commands.at(-1).entityId,currentId);
-  await operations();await page.getByRole('button',{name:'Proponer tema',exact:true}).click();await form().getByLabel('Asunto',{exact:true}).fill('Revisar entrega de prueba');await form().getByLabel('Motivo del cambio',{exact:true}).fill('Necesitamos acordar la entrega');await save();assert.equal(commands.at(-1).data.meetingId,currentId);assert.ok(state.data.agenda.some(item=>item.meetingId===currentId&&item.title==='Revisar entrega de prueba'));
+  await operations();await page.getByRole('button',{name:'Proponer tema',exact:true}).click();await form().getByLabel('Asunto',{exact:true}).fill('Revisar entrega de prueba');await save();assert.equal(commands.at(-1).data.meetingId,currentId);assert.ok(state.data.agenda.some(item=>item.meetingId===currentId&&item.title==='Revisar entrega de prueba'));
   await operations();await page.locator('.decisions-panel .section-heading').getByRole('button',{name:'Registrar decisión',exact:true}).click();await form().getByLabel('Acuerdo concreto',{exact:true}).fill('Acordamos revisar la entrega');await save();assert.equal(commands.at(-1).data.meetingId,currentId);assert.ok(state.data.decisions.some(item=>item.meetingId===currentId&&item.text==='Acordamos revisar la entrega'));
   await page.screenshot({path:'test-results/portfolio-current-meeting-open.png',fullPage:true});
  });
  await check('Coordinación planifica para la persona elegida y la tarea conserva una sola fila',async()=>{
   await person('persona05').click();await page.getByRole('button',{name:'Planificar tarea',exact:true}).click();assert.equal(await form().getByLabel('Semana del compromiso',{exact:true}).inputValue(),weekBounds(current).start);
   assert.deepEqual(await form().getByLabel('Tarea a la que pertenece',{exact:true}).locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value)),['other-planned']);
-  await form().getByLabel('¿Qué vas a lograr esta semana?',{exact:true}).fill('Confirmar entrega de prueba');await form().getByLabel('Motivo del cambio',{exact:true}).fill('Planificación acordada con la responsable');await save('Crear compromiso semanal');
+  await form().getByLabel('¿Qué vas a lograr esta semana?',{exact:true}).fill('Confirmar entrega de prueba');await save('Crear compromiso semanal');
   assert.equal(state.data.commitments.at(-1).ownerId,'persona05');assert.equal(state.data.commitments.at(-1).weekId,current);assert.equal(await planning().getByRole('button',{name:'Entrega de otra persona para esta semana',exact:true}).count(),1);
   await page.getByText('Validar la entrega de prueba',{exact:true}).waitFor();await person('persona01').click();
  });
@@ -195,7 +195,6 @@ try{
   await form().getByLabel('Nuevo estado',{exact:true}).selectOption('Terminada');
   assert.equal(await date.inputValue(),today);
   await date.fill(completedOn);
-  await form().getByLabel('Nota de avance, entrega o motivo',{exact:true}).fill('Entrega completada en el período anterior');
   await save();
   assert.equal(commands.at(-1).kind,'transition_task');
   assert.equal(commands.at(-1).data.completedOn,completedOn);

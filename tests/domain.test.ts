@@ -56,7 +56,18 @@ test('CA44/47: area priorities are independent and limited to assigned portfolio
 test('CA45: external milestone uses area ownership without fictional DU owner',()=>{const s=make(),next=cmd(s,'persona04','create',{title:'Reporte informado por el área',projectId:'p2',criteria:'Reporte validado por el área',ownerType:'area',areaId:'sspie',dueDate:start},undefined,'milestones').state;assert.equal(next.data.milestones[0].ownerId,null);assert.equal(next.data.milestones[0].areaId,'sspie');});
 test('CA48: area hierarchy cycles and unresolved deactivation rejected',()=>{const s=make();assert.throws(()=>cmd(s,'persona01','update',{parentId:'ssgad',reason:'Cambio organizativo'},'ssgad','areas'),/ciclo/);assert.throws(()=>cmd(s,'persona01','update',{active:false,reason:'Desactivar área'},'sspie','areas'),/continuidad/);});
 test('CA52: audit records cannot be modified through generic API',()=>{assert.throws(()=>cmd(make(),'persona01','update',{title:'Alterar historia'},'x','audit' as Collection),/operación específica/);});
-test('CA53: domain failure does not mutate state or audit',()=>{const s=make(),before=JSON.stringify(s);assert.throws(()=>cmd(s,'persona05','update',{dueDate:'2026-10-30'},'t1','tasks'),/Motivo/);assert.equal(JSON.stringify(s),before);});
+test('CA53: domain failure does not mutate state or audit',()=>{const s=make(),before=JSON.stringify(s);assert.throws(()=>cmd(s,'persona05','update',{dueDate:'2026-02-30'},'t1','tasks'),/fecha/i);assert.equal(JSON.stringify(s),before);});
+test('Editar una tarea guarda el texto y el vencimiento sin pedir motivo y conserva la autoría',()=>{
+ const s=make(),task=s.data.tasks.find(row=>row.id==='t1')!;
+ const next=cmd(s,'persona05','update',{description:'Información revisada',dueDate:'2026-10-30'},task.id,'tasks').state;
+ const saved=next.data.tasks.find(row=>row.id===task.id)!;
+ assert.equal(saved.description,'Información revisada');assert.equal(saved.dueDate,'2026-10-30');
+ assert.ok(next.audit.some(event=>event.entityId===task.id&&event.actorId==='persona05'&&event.at===now.toISOString()&&event.reason===''));
+ const paused=structuredClone(next);paused.data.projects.find(project=>project.id===saved.projectId)!.status='Pausado';
+ assert.throws(()=>cmd(paused,'persona05','update',{title:'Editar proyecto pausado'},task.id,'tasks'),/proyecto está pausado/);
+ const edited=cmd(paused,'persona01','update',{title:'Editar proyecto pausado'},task.id,'tasks').state;
+ assert.equal(edited.data.tasks.find(row=>row.id===task.id)?.title,'Editar proyecto pausado');
+});
 test('CA54: member read model excludes authorization audit and other notifications',()=>{let s=cmd(make(),'persona01','update',{functionTitle:'Función nueva',reason:'Cambio documentado'},'persona05','members').state;s=cmd(s,'persona01','generate_notifications').state;const visible=publicState(s,'persona05');assert.ok(visible.audit.every(e=>e.entity!=='members'));assert.ok(visible.data.notifications.every(n=>n.ownerId==='persona05'));assert.equal(Object.keys(visible.receipts).length,0);});
 test('CA55: author name snapshot survives profile change',()=>{let s=cmd(make(),'persona05','update',{title:'Conciliación actualizada'},'t1','tasks').state;const event=s.audit[0];s=cmd(s,'persona01','update',{name:'Nombre visible actualizado',reason:'Corrección de nombre'},'persona05','members').state;assert.equal(s.audit.find(e=>e.id===event.id)!.actorName,'Persona 05');});
 test('RN12: active and credential-bearing URLs are rejected',()=>{for(const url of ['javascript:alert(1)','data:text/html,test','https://user:pass@example.com'])assert.throws(()=>safeUrl(url));safeUrl('https://example.com/documento');});

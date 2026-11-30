@@ -76,7 +76,7 @@ test('Un proyecto propio DU también guarda las asignaciones automáticas y rech
  assert.deepEqual(project.members,['persona06']);assert.deepEqual(project.areaIds,['sstedu']);assert.equal(project.areaId,'sstedu');
  assert.throws(()=>call(state,'persona01','create',{title:'Solicitud inválida',outcome:'No debe guardarse',manualMemberIds:'persona06',manualAreaIds:[]},'projects'),/personas y áreas válidas/);
 });
-test('Quitar un participante no pide motivo cuando su referente y sus áreas elegidas siguen iguales',()=>{
+test('Los cambios de participantes y áreas de un proyecto se guardan sin motivo',()=>{
  const state=seed(now),project={id:'membership-project',version:1,title:'Proyecto de infraestructura de prueba',outcome:'Resultado verificable',
   leadId:'persona06',members:['persona01','persona06'],manualMemberIds:['persona01','persona06'],areaId:'sstedu',areaIds:['sstedu'],manualAreaIds:['sstedu']};
  state.data.projects.push(project);
@@ -86,8 +86,8 @@ test('Quitar un participante no pide motivo cuando su referente y sus áreas ele
  const updated=update(change).data.projects.find(row=>row.id===project.id)!;
  assert.deepEqual(updated.members,['persona06']);assert.deepEqual(updated.manualMemberIds,['persona06']);
  assert.deepEqual(updated.areaIds,['sstedu']);assert.equal(updated.areaId,'sstedu');assert.equal(updated.leadId,'persona06');
- assert.throws(()=>update({...change,manualAreaIds:['sstedu','ueicee']}),/Motivo/);
- assert.throws(()=>update({...change,leadId:'persona05'}),/Motivo/);
+ const revised=update({...change,manualAreaIds:['sstedu','ueicee']});
+ assert.deepEqual(revised.data.projects.find(row=>row.id===project.id)!.manualAreaIds,['sstedu','ueicee']);
  assert.throws(()=>update(change,'persona05'),/Solo el referente/);
 });
 test('El historial paginado comprueba propiedad en Postgres antes de contar o devolver registros',async()=>{

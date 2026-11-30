@@ -73,9 +73,9 @@ test('Borrar definitivamente un proyecto elimina sus hitos pero conserva las tar
  assert.ok(!next.data.projects.some(p=>p.id==='p1'));assert.ok(!next.data.milestones.some(m=>m.id===milestoneId));assert.deepEqual(next.data.tasks,tasks);assert.deepEqual(next.data.issues,issues);assert.throws(()=>restore(next,'projects','p1'),/Papelera/);
 });
 
-test('El borrado definitivo exige permiso vigente, motivo, confirmación explícita, versión actual y un registro de Papelera',()=>{
+test('El borrado definitivo exige permiso vigente, confirmación explícita, versión actual y un registro de Papelera',()=>{
  const s=execute(make(),'persona05',deletion(make(),'tasks','t1'),now).state,command=purge(s,'tasks','t1'),before=structuredClone(s);
- assert.throws(()=>execute(s,'persona06',command,now),/permiso/);assert.throws(()=>execute(s,'persona05',{...command,expectedVersion:1},now),/cambió/);assert.throws(()=>execute(s,'persona05',{...command,data:{reason:'x'}},now),/Confirmá/);assert.throws(()=>execute(s,'persona05',{...command,data:{reason:' ',confirmPermanentDeletion:true}},now),/completá/);
+ assert.throws(()=>execute(s,'persona06',command,now),/permiso/);assert.throws(()=>execute(s,'persona05',{...command,expectedVersion:1},now),/cambió/);assert.throws(()=>execute(s,'persona05',{...command,data:{reason:'x'}},now),/Confirmá/);assert.ok(execute(s,'persona05',{...command,data:{confirmPermanentDeletion:true}},now).result.purged);
  assert.throws(()=>execute(s,'persona05',{...command,entity:'members'},now),/Solo/);assert.throws(()=>execute(make(),'persona05',purge(make(),'tasks','t1'),now),/Papelera/);assert.deepEqual(s,before);
  const restored=restore(s,'tasks','t1');assert.throws(()=>execute(restored,'persona05',command,now),/Papelera/);assert.ok(execute(s,'persona02',command,now).result.purged);
 });
