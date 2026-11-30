@@ -52,12 +52,26 @@ await context.route('**/*',async route=>{
  await reply({},404);
 });
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
-const panel=()=>page.locator('dialog.assistant-panel[open]'),input=()=>panel().getByRole('textbox',{name:'Mensaje para el asistente'});
+const launcher=()=>page.getByRole('button',{name:'Abrir Asistente DU',exact:true}),panel=()=>page.locator('dialog.assistant-panel[open]'),input=()=>panel().getByRole('textbox',{name:'Mensaje para el asistente'});
 async function open(){await page.getByRole('button',{name:'Abrir Asistente DU',exact:true}).click();await input().waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('dialog textarea')?.disabled);}
 async function send(text){await input().fill(text);await input().press('Enter');await panel().getByRole('button',{name:'Enviar',exact:true}).waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('dialog .assistant-send')?.disabled||document.querySelector('dialog textarea')?.value==='');}
 try{
  await page.goto(origin+'/tests/fixtures/assistant-harness.html');await page.waitForLoadState('networkidle');
  await check('no microphone or assistant request before opening',async()=>{assert.equal(calls.length,0);assert.equal(await page.evaluate(()=>window.mediaStats.requested),0);});
+ await check('real launcher shows its invitation and avatar without mobile overflow or obstruction',async()=>{
+  const greeting=launcher().getByText('¿En qué puedo ayudarte?',{exact:true});await greeting.waitFor();const avatar=launcher().locator('svg');assert.equal(await avatar.count(),1);assert.equal(await avatar.isVisible(),true);const avatarBounds=await avatar.boundingBox(),greetingBounds=await greeting.boundingBox();assert.ok(avatarBounds.width>=24&&avatarBounds.height>=24);assert.ok(greetingBounds.x+greetingBounds.width<=avatarBounds.x+1);
+  await page.screenshot({path:'.generated/assistant-ui/launcher-desktop.png',fullPage:true});
+  for(const width of [320,360]){
+   await page.setViewportSize({width,height:720});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   const bounds=await launcher().boundingBox();assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=720);
+   assert.equal(await launcher().evaluate(button=>{const bounds=button.getBoundingClientRect();return button.contains(document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2));}),true);
+   const before=bounds.y;await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));assert.equal((await launcher().boundingBox()).y,before);await page.screenshot({path:'.generated/assistant-ui/launcher-'+width+'.png',fullPage:true});await page.evaluate(()=>window.scrollTo(0,0));
+  }
+  await page.setViewportSize({width:1280,height:900});
+ });
+ await check('real launcher opens by Enter and Space and restores keyboard focus',async()=>{
+  for(const key of ['Enter','Space']){await launcher().focus();await launcher().press(key);await input().waitFor({state:'visible'});await page.waitForFunction(()=>!!document.activeElement?.closest('dialog'));await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Abrir Asistente DU');assert.equal(await panel().count(),0);}
+ });
  enabled=false;await page.getByRole('button',{name:'Abrir Asistente DU',exact:true}).click();await panel().getByText('El asistente todavía no está habilitado. Coordinación debe configurar OpenAI.',{exact:true}).waitFor();
  await check('disabled copy and no raw provider configuration',async()=>{assert.equal(await input().isDisabled(),true);assert.equal(await panel().getByText(/token|api key|modelo|USD/i).count(),0);await panel().getByRole('button',{name:'Cerrar asistente'}).click();});
  enabled=true;await open();

@@ -1,6 +1,6 @@
 # Asistente de DU
 
-El botón **Asistente** abre una conversación privada de la cuenta institucional actual. Permite buscar información y preparar cambios de tareas, proyectos DU, incidencias, reuniones, publicaciones, enlaces, compromisos semanales, acuerdos e intervenciones. Usa los permisos y las validaciones existentes. Los proyectos del Tablero vinculado se consultan con la sesión del usuario; su edición continúa en la ficha del proyecto. La gestión de accesos, configuración, Calendar, respaldos y eliminación definitiva no son herramientas del asistente.
+El globo **¿En qué puedo ayudarte?**, junto al avatar azul en la esquina inferior derecha, abre una conversación privada de la cuenta institucional actual. Permite buscar información y preparar cambios de tareas, proyectos DU, incidencias, reuniones, publicaciones, enlaces, compromisos semanales, acuerdos e intervenciones. Usa los permisos y las validaciones existentes. Los proyectos del Tablero vinculado se consultan con la sesión del usuario; su edición continúa en la ficha del proyecto. La gestión de accesos, configuración, Calendar, respaldos y eliminación definitiva no son herramientas del asistente.
 
 1. Escribir una solicitud, o pulsar el micrófono para grabarla.
 2. El audio se transcribe a un borrador editable; revisar y pulsar Enviar. Grabar no ejecuta instrucciones.
