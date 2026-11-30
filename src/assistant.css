@@ -1,10 +1,10 @@
 .assistant-launcher{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);min-height:56px;padding:0;border:0;background:transparent;color:#253343;font:inherit;cursor:pointer;isolation:isolate}
-.assistant-greeting{position:relative;display:block;padding:12px 15px;border:1px solid #d7e0e8;border-radius:8px;background:#fff;box-shadow:0 3px 12px #18354316;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;transition:border-color .15s,box-shadow .15s}
-.assistant-greeting::after{content:"";position:absolute;right:-5px;top:calc(50% - 4px);width:8px;height:8px;transform:rotate(45deg);border-top:1px solid #d7e0e8;border-right:1px solid #d7e0e8;background:#fff}
-.assistant-avatar{display:grid;place-items:center;flex:0 0 56px;width:56px;height:56px;filter:drop-shadow(0 3px 5px #18354316);transition:transform .15s}
-.assistant-avatar img{display:block;width:56px;height:56px;object-fit:contain;border-radius:50%}
-.assistant-launcher:hover .assistant-greeting{border-color:#74a8d7;box-shadow:0 4px 15px #18354323}
-.assistant-launcher:hover .assistant-greeting::after{border-color:#74a8d7}
+.assistant-greeting{position:relative;display:block;padding:12px 15px;border:1px solid #005d83;border-radius:8px;background:#005d83;color:#fff;box-shadow:0 5px 18px #18354340;font-size:13px;font-weight:500;line-height:1.35;white-space:nowrap;transition:background .15s,border-color .15s,box-shadow .15s}
+.assistant-greeting::after{content:"";position:absolute;right:-5px;top:calc(50% - 4px);width:8px;height:8px;transform:rotate(45deg);border-top:1px solid #005d83;border-right:1px solid #005d83;background:#005d83;transition:background .15s,border-color .15s}
+.assistant-avatar{display:grid;place-items:center;flex:0 0 56px;box-sizing:border-box;width:56px;height:56px;padding:1px;border:2px solid #005d83;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #fff,0 5px 18px #18354340;transition:transform .15s}
+.assistant-avatar img{display:block;width:100%;height:100%;object-fit:contain;border-radius:50%}
+.assistant-launcher:hover .assistant-greeting{background:#00435f;border-color:#00435f;box-shadow:0 6px 20px #18354350}
+.assistant-launcher:hover .assistant-greeting::after{background:#00435f;border-color:#00435f}
 .assistant-launcher:hover .assistant-avatar{transform:translateY(-2px)}
 .assistant-launcher[aria-expanded=true]{opacity:0;pointer-events:none}
 .presentation .assistant-launcher{display:none}
@@ -98,5 +98,5 @@
 .assistant-footer-actions .text-button{font-size:10px;gap:5px}
 .assistant-footer-actions>span{font-size:10px;color:#607085}
 @media(max-width:640px){.assistant-panel{inset:0;width:100vw;height:100dvh;border-radius:0;border-left:0;border-right:0;border-bottom:0}.assistant-header{padding:18px 18px 15px}.assistant-tabs{padding:0 18px}.assistant-scroll{padding:18px}.assistant-composer{padding:12px 18px max(14px,env(safe-area-inset-bottom))}.assistant-feedback .form-error,.assistant-notice,.assistant-unavailable{margin-left:18px;margin-right:18px}.assistant-heading h2{font-size:19px}.assistant-message--user{margin-left:16px}.assistant-message--answer{margin-right:0}.assistant-preview{padding:13px}.assistant-preview-actions .btn{flex:1;justify-content:center}.assistant-changes>div{gap:6px 10px}.assistant-privacy{font-size:10px}.assistant-composer textarea{max-height:110px}}
-@media(max-width:640px){.assistant-launcher{right:max(14px,env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));gap:9px}.assistant-greeting{padding:11px 12px;font-size:12px}.assistant-avatar,.assistant-avatar img{width:52px;height:52px}.assistant-avatar{flex-basis:52px}}
-@media(prefers-reduced-motion:reduce){.assistant-panel .spin{animation:none}.assistant-greeting,.assistant-avatar{transition:none}.assistant-launcher:hover .assistant-avatar{transform:none}}
+@media(max-width:640px){.assistant-launcher{right:max(14px,env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));gap:9px}.assistant-greeting{padding:11px 12px;font-size:12px}.assistant-avatar{width:52px;height:52px;flex-basis:52px}}
+@media(prefers-reduced-motion:reduce){.assistant-panel .spin{animation:none}.assistant-greeting,.assistant-greeting::after,.assistant-avatar{transition:none}.assistant-launcher:hover .assistant-avatar{transform:none}}

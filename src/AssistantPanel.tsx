@@ -87,10 +87,10 @@ export default function AssistantPanel({open,actorId,onClose,onOpen,onRefresh,on
   return true;
  }
  async function send(){
-  const message=draft.trim();if(!message||!status?.enabled||session.pending||busyRef.current||audio!=='idle')return;
-  const id=lastSend.current?.text===message?lastSend.current.id:crypto.randomUUID();lastSend.current={id,text:message};changeBusy('message');setError('');setNotice('');setPendingText(message);setSection('chat');
-  try{const reply=await request('/message',{id,message});if(!canUpdate())return;setPendingText('');await applyReply(reply);setDraft(value=>value.trim()===message?'':value);lastSend.current=null;}
-  catch(error){if(canUpdate()&&!aborted(error)){if(error instanceof AssistantError){lastSend.current=null;if(error.status===409)try{await loadSession();}catch{/* Keep the known response and the current preview available to cancel. */}}if(canUpdate())setError(error instanceof AssistantError?error.message:'No pudimos confirmar la respuesta. Conservamos tu mensaje para que puedas reintentar.');}}
+  const submittedDraft=draft,message=submittedDraft.trim();if(!message||!status?.enabled||session.pending||busyRef.current||audio!=='idle')return;
+  const id=lastSend.current?.text===message?lastSend.current.id:crypto.randomUUID();lastSend.current={id,text:message};changeBusy('message');setError('');setNotice('');setPendingText(message);setDraft('');setSection('chat');
+  try{const reply=await request('/message',{id,message});if(!canUpdate())return;setPendingText('');await applyReply(reply);lastSend.current=null;}
+  catch(error){if(canUpdate()&&!aborted(error)){setDraft(value=>value||submittedDraft);if(error instanceof AssistantError){lastSend.current=null;if(error.status===409)try{await loadSession();}catch{/* Keep the known response and the current preview available to cancel. */}}if(canUpdate())setError(error instanceof AssistantError?error.message:'No pudimos confirmar la respuesta. Conservamos tu mensaje para que puedas reintentar.');}}
   finally{if(canUpdate()){setPendingText('');changeBusy(null);input.current?.focus();}}
  }
  async function proposalAction(action:'confirm'|'cancel'){
