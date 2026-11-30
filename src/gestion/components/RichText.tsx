@@ -98,6 +98,24 @@ export function RichText({ value }: { value: string }) {
   )
 }
 
+export function RichTextToolbar({label, onMark, onList, onArrow}: {
+  label: string
+  onMark: (kind: FormatKind) => void
+  onList: () => void
+  onArrow: () => void
+}) {
+  return (
+    <div className="rich-text-toolbar" role="group" aria-label={`Formato de ${label}`} onMouseDown={(event) => event.preventDefault()}>
+      <button type="button" title="Negrita" aria-label="Negrita" onClick={() => onMark('bold')}><Bold size={14} /></button>
+      <button type="button" title="Cursiva" aria-label="Cursiva" onClick={() => onMark('italic')}><Italic size={14} /></button>
+      <button type="button" title="Resaltar" aria-label="Resaltar" onClick={() => onMark('highlight')}><Highlighter size={14} /></button>
+      <button type="button" title="Subrayar" aria-label="Subrayar" onClick={() => onMark('underline')}><Underline size={14} /></button>
+      <button className="rich-text-list-button" type="button" title="Lista con viñetas" aria-label="Lista con viñetas" onClick={onList}><List size={14} /></button>
+      <button type="button" title="Insertar flecha" aria-label="Insertar flecha" onClick={onArrow}><ArrowRight size={14} /></button>
+    </div>
+  )
+}
+
 export function RichTextEditor({ label, value, onChange, className, id, required, descriptionId, hideLabel, placeholder, maxLength }: RichTextEditorProps) {
   const labelId = useId()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -218,14 +236,7 @@ export function RichTextEditor({ label, value, onChange, className, id, required
   return (
     <div className={`rich-text-editor du-rich-text-editor ${className || ''}`}>
       {!hideLabel && <span id={labelId}>{label}</span>}
-      <div className="rich-text-toolbar" aria-label={`Formato de ${label}`} onMouseDown={(event) => event.preventDefault()}>
-        <button type="button" title="Negrita" aria-label="Negrita" onClick={() => applyFormat('bold')}><Bold size={14} /></button>
-        <button type="button" title="Cursiva" aria-label="Cursiva" onClick={() => applyFormat('italic')}><Italic size={14} /></button>
-        <button type="button" title="Resaltar" aria-label="Resaltar" onClick={() => applyFormat('highlight')}><Highlighter size={14} /></button>
-        <button type="button" title="Subrayar" aria-label="Subrayar" onClick={() => applyFormat('underline')}><Underline size={14} /></button>
-        <button className="rich-text-list-button" type="button" title="Lista con viñetas" aria-label="Lista con viñetas" onClick={toggleBulletList}><List size={14} /></button>
-        <button type="button" title="Insertar flecha" aria-label="Insertar flecha" onClick={insertArrow}><ArrowRight size={14} /></button>
-      </div>
+      <RichTextToolbar label={label} onMark={applyFormat} onList={toggleBulletList} onArrow={insertArrow} />
       <textarea ref={textareaRef} id={id} required={required} placeholder={placeholder} maxLength={maxLength} aria-describedby={descriptionId} aria-label={hideLabel?label:undefined} aria-labelledby={hideLabel?undefined:labelId} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { continueBulletList(event); if (!event.defaultPrevented) handleKeyboardShortcut(event) }} />
     </div>
   )
