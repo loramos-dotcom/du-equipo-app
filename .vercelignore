@@ -5,8 +5,6 @@
 .env.*
 node_modules
 test-results
-tests
-deploy
 *.tar.gz
 *.zip
 dist
