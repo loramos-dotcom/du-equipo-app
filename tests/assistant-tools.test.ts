@@ -21,6 +21,12 @@ const reference=(field:string,...references:string[])=>({field,text:null,referen
 function prepare(state:State,refs:Registry,action:string,targetRef:string|null,changes:any[],actor='persona05',reason='Cambio solicitado en la prueba'){
  return runAssistantTool(state,actor,'prepare_action',{action,targetRef,changes,reason},refs);
 }
+function externalProject(state:State){
+ const project={id:'gestion:external-test',sourceId:'external-test',external:true,version:1,title:'Proyecto externo ficticio',status:'Activo',visual_metrics:{secret:'HIDDEN_METRICS'}};
+ state.externalProjects=[project];
+ state.data.projectLinks.push({id:'external-tracking-test',version:1,sourceId:project.sourceId,leadId:'persona04',members:['persona01','persona02','persona04','persona05'],areaIds:[]});
+ return project;
+}
 
 test('function tool schemas are strict at every object, with all fields required',()=>{
  function inspect(schema:any){if(!schema||typeof schema!=='object')return;if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual(schema.required,Object.keys(schema.properties));}for(const entry of Object.values(schema))if(Array.isArray(entry))entry.forEach(inspect);else inspect(entry);}
@@ -112,19 +118,84 @@ test('raw relationship IDs, wrong reference kinds, duplicate fields and malforme
  assert.throws(()=>runAssistantTool(state,'persona05','get_record',{ref:target,actorId:'persona01'},refs),/campos no permitidos/);
 });
 
-test('external projects expose only minimal authorized data and cannot be mutated or published to',()=>{
- const state=make(),refs:Registry={};state.externalProjects=[{id:'gestion:external-test',sourceId:'external-test',external:true,version:1,title:'Proyecto externo ficticio',status:'Activo',visual_metrics:{secret:'HIDDEN_METRICS'}}];
- const target=find(state,refs,'projects','gestion:external-test');const dto=runAssistantTool(state,'persona05','get_record',{ref:target},refs).output as any;
- assert.equal(dto.external,true);assert.ok(!JSON.stringify(dto).includes('HIDDEN_METRICS'));
- assert.throws(()=>prepare(state,refs,'update_project',target,[value('title','Intento externo')]),/ficha original/);
- assert.throws(()=>prepare(state,refs,'set_project_priority',target,[value('selected','true')]),/ficha original/);
- assert.throws(()=>prepare(state,refs,'create_comment',null,[reference('target',target),value('body','Nueva actualización')]),/ficha original/);
+test('search and get expose an external project reference usable for a DU task with only minimal authorized data',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),before=JSON.stringify(state);
+ const result=search(state,refs,'projects',external.title);assert.equal(result.total,1);
+ const found=result.records[0],dto=runAssistantTool(state,'persona05','get_record',{ref:found.ref},refs).output as any;
+ for(const record of [found,dto]){
+  assert.equal(record.external,true);assert.equal(record.label,external.title);assert.equal(record.entity,'projects');
+  assert.deepEqual(record.taskLink,{action:'create_task',field:'project'});
+  assert.equal(refs[record.ref].id,external.id);
+ }
+ const serialized=JSON.stringify([result,dto]);for(const hidden of ['HIDDEN_METRICS','visual_metrics',external.id,external.sourceId])assert.ok(!serialized.includes(hidden),hidden);
+ const local=search(state,refs,'projects',state.data.projects[0].title).records[0];assert.equal(local.external,false);assert.deepEqual(local.taskLink,dto.taskLink);
+ assert.equal(JSON.stringify(state),before);
 });
 
-test('a task can be linked to an authorized external project without writing the source project',()=>{
- const state=make(),refs:Registry={};state.externalProjects=[{id:'gestion:external-test',sourceId:'external-test',external:true,version:1,title:'Proyecto externo ficticio',status:'Activo'}];
- const target=find(state,refs,'projects','gestion:external-test');const result=prepare(state,refs,'create_task',null,[value('title','Acción DU vinculada'),reference('project',target)]);
- assert.equal(result.proposal?.command.data?.projectId,'gestion:external-test');assert.equal(state.data.tasks.length,9);
+test('external project writes, lifecycle changes, deletion and source publications stay blocked for every role',()=>{
+ for(const actor of ['persona05','persona01']){
+  const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'projects',external.id,actor),before=JSON.stringify(state);
+  for(const [action,changes] of [
+   ['update_project',[value('title','Intento externo')]],['project_status',[value('status','Pausado')]],['set_project_priority',[value('selected','true')]],
+   ['archive_record',[]],['restore_record',[]],['trash_record',[]]
+  ] as const)assert.throws(()=>prepare(state,refs,action,target,[...changes],actor),/ficha original/,action);
+  assert.throws(()=>prepare(state,refs,'create_comment',null,[reference('target',target),value('body','Nueva actualización')],actor),/ficha original/);
+  assert.throws(()=>prepare(state,refs,'create_link',null,[reference('target',target),value('title','Documento ficticio'),value('url','https://example.test/fuente')],actor),/ficha original/);
+  assert.equal(JSON.stringify(state),before);
+ }
+});
+
+test('creating a DU task linked to an external project previews its name without mutating either source',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'projects',external.id),before=JSON.stringify(state);
+ const result=prepare(state,refs,'create_task',null,[value('title','Acción DU vinculada'),reference('project',target)]);
+ assert.ok(result.proposal);const {command,preview}=result.proposal;
+ assert.equal(command.kind,'create');assert.equal(command.entity,'tasks');assert.equal(command.entityId,undefined);assert.equal(command.data?.projectId,external.id);
+ assert.ok(preview.changes.some(change=>change.label==='Proyecto'&&change.after===external.title));
+ assert.equal((result.output as any).saved,false);assert.equal((result.output as any).requiresConfirmation,true);
+ assert.ok(!JSON.stringify(result.output).includes(external.id));assert.equal(JSON.stringify(state),before);
+ const saved=execute(state,'persona05',command,new Date(),{source:'asistente'}).state;
+ assert.equal(saved.data.tasks.length,state.data.tasks.length+1);assert.equal(saved.data.tasks.at(-1)?.projectId,external.id);assert.equal(saved.data.tasks.at(-1)?.ownerId,'persona05');
+ assert.deepEqual(saved.data.projects,state.data.projects);assert.deepEqual(saved.data.projectLinks,state.data.projectLinks);
+ assert.ok(!saved.audit.some(event=>event.entity==='projects'||event.entity==='projectLinks'));assert.equal(JSON.stringify(state),before);
+});
+
+test('updating a task can link an external project while retaining task ownership permissions',()=>{
+ for(const [actor,taskId] of [['persona05','t1'],['persona01','t3']]){
+  const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'tasks',taskId,actor),project=find(state,refs,'projects',external.id,actor),before=JSON.stringify(state);
+  const result=prepare(state,refs,'update_task',target,[reference('project',project)],actor);assert.ok(result.proposal);
+  assert.equal(result.proposal.command.kind,'update');assert.equal(result.proposal.command.entity,'tasks');assert.equal(result.proposal.command.entityId,taskId);assert.equal(result.proposal.command.data?.projectId,external.id);
+  const originalProject=state.data.projects.find(project=>project.id===state.data.tasks.find(task=>task.id===taskId)!.projectId)!;
+  assert.ok(result.proposal.preview.changes.some(change=>change.label==='Proyecto'&&change.before===originalProject.title&&change.after===external.title));
+  const saved=execute(state,actor,result.proposal.command,new Date(),{source:'asistente'}).state;
+  assert.equal(saved.data.tasks.find(task=>task.id===taskId)?.projectId,external.id);assert.deepEqual(saved.data.projects,state.data.projects);assert.deepEqual(saved.data.projectLinks,state.data.projectLinks);
+  assert.equal(JSON.stringify(state),before);
+ }
+ const state=make(),refs:Registry={},external=externalProject(state),other=find(state,refs,'tasks','t3'),project=find(state,refs,'projects',external.id),before=JSON.stringify(state);
+ assert.throws(()=>prepare(state,refs,'update_task',other,[reference('project',project)]),/No podés modificar/);assert.equal(JSON.stringify(state),before);
+});
+
+test('linking an external project rejects invented, stale and unavailable references',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),task=find(state,refs,'tasks','t1'),project=find(state,refs,'projects',external.id),member=find(state,refs,'members','persona05');
+ const attempts=(projectRef:string,error:RegExp)=>{
+  const before=JSON.stringify(state);
+  assert.throws(()=>prepare(state,refs,'create_task',null,[value('title','Tarea ficticia'),reference('project',projectRef)]),error);
+  assert.throws(()=>prepare(state,refs,'update_task',task,[reference('project',projectRef)]),error);
+  assert.equal(JSON.stringify(state),before);
+ };
+ for(const invalid of [external.id,'gestion:invented-project','ref_missing',member])attempts(invalid,/referencia emitida/);
+ state.data.projectLinks[0].version++;attempts(project,/registro cambió/);
+ const current=find(state,refs,'projects',external.id);state.externalProjects=[];attempts(current,/no está disponible/);
+});
+
+test('external project task links preserve restrictions on assigning other people and collaborators',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),project=find(state,refs,'projects',external.id),other=find(state,refs,'members','persona04'),outsider=find(state,refs,'members','persona06'),task=find(state,refs,'tasks','t1'),before=JSON.stringify(state);
+ assert.throws(()=>prepare(state,refs,'create_task',null,[value('title','Tarea para otra persona'),reference('project',project),reference('owner',other)]),/Asigná la nueva tarea a tu nombre/);
+ assert.throws(()=>prepare(state,refs,'create_task',null,[value('title','Tarea para persona no participante'),reference('project',project),reference('owner',outsider)],'persona01'),/debe participar del proyecto/);
+ for(const [action,target,changes] of [
+  ['create_task',null,[value('title','Tarea con colaborador ajeno'),reference('project',project),reference('collaborators',outsider)]],
+  ['update_task',task,[reference('project',project),reference('collaborators',outsider)]]
+ ] as const)assert.throws(()=>prepare(state,refs,action,target,[...changes]),/Los colaboradores deben participar/);
+ assert.equal(JSON.stringify(state),before);
 });
 
 test('reassignment previews the transfer of active commitments and coordination controls remain enforced',()=>{

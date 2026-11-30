@@ -25,6 +25,15 @@ function provider(mode:'query'|'proposal'|'error'='query'):AssistantProvider&{ca
   if(mode==='proposal'&&results.length===1){const found=JSON.parse(results[0].output);return call('prepare_action',{action:'update_task',targetRef:found.records[0].ref,changes:[{field:'title',text:'Informe actualizado',references:null}],reason:''});}
   return {output:[],text:'Encontré el informe de prueba.'};},async transcribe(){this.calls++;return 'Actualizar el informe de prueba';}};
 }
+const externalProject={id:'gestion:assistant-external-test',sourceId:'assistant-external-test',version:1,sourceVersion:3,title:'Proyecto compartido ficticio',outcome:'Resultado compartido de prueba',status:'Activo',external:true};
+function externalTaskProvider():AssistantProvider&{calls:number}{
+ return {calls:0,async respond(input){
+  this.calls++;const results=input.filter(item=>item.type==='function_call_output');
+  if(!results.length)return call('search_records',{...search,entity:'projects',query:externalProject.title});
+  assert.equal(results.length,1);const found=JSON.parse(results[0].output);assert.equal(found.records.length,1);const project=found.records[0];assert.equal(project.external,true);assert.equal(project.label,externalProject.title);assert.match(project.ref,/^ref_/);assert.deepEqual(project.taskLink,{action:'create_task',field:'project'});
+  return call('prepare_action',{action:'create_task',targetRef:null,changes:[{field:'title',text:'Preparar insumo DU de prueba',references:null},{field:'project',text:null,references:[project.ref]},{field:'executionType',text:'du',references:null}],reason:''});
+ },async transcribe(){throw Error('No audio expected');}};
+}
 const runtime=(p:AssistantProvider):AssistantRuntime=>({enabled:true,audioEnabled:true,provider:p,dailyLimit:20,userDailyLimit:10});
 const request=(path='/api/assistant',data?:unknown,owner='persona01')=>new Request('https://du.example.edu'+path,{method:data===undefined?'GET':'POST',headers:{origin:'https://du.example.edu','content-type':'application/json','x-du-assistant-owner':owner},body:data===undefined?undefined:JSON.stringify(data)});
 const send=(f:ReturnType<typeof fixture>,p:AssistantProvider,path:string,data?:unknown,who=identity,owner='persona01',config=runtime(p))=>assistantRequest(request(path,data,owner),f.store,'assistant-test',who,config);
@@ -57,6 +66,22 @@ test('proposal does not mutate domain; explicit confirm saves once and identifie
  const f=fixture(),p=provider('proposal'),result=await ask(f,p),data=await result.json();assert.equal(result.status,200,JSON.stringify(data));assert.ok(data.pending);assert.equal(f.state.data.tasks[0].title,'Informe de prueba');
  const id=data.pending.id,confirmed=await send(f,p,'/api/assistant/confirm',{proposalId:id});assert.equal(confirmed.status,200,await confirmed.clone().text());assert.equal((await confirmed.json()).changed,true);assert.equal(f.state.data.tasks[0].title,'Informe actualizado');
  const count=f.state.audit.length,again=await send(f,p,'/api/assistant/confirm',{proposalId:id});assert.equal(again.status,200);assert.equal(f.state.audit.length,count);assert.equal(f.state.audit.at(-1)?.source,'asistente');assert.equal(f.state.audit.at(-1)?.actorId,'persona01');
+});
+test('an external project search can prepare and confirm a DU task without modifying the shared project',async()=>{
+ const f=fixture(),p=externalTaskProvider(),externalProjects=[structuredClone(externalProject)],before=structuredClone(f.state),sourceBefore=structuredClone(externalProjects);
+ const invoke=(path:string,data:unknown)=>assistantRequest(request(path,data),f.store,'assistant-test',identity,runtime(p),externalProjects);
+ const response=await invoke('/api/assistant/message',{id:crypto.randomUUID(),message:'Creá una tarea DU para el proyecto compartido ficticio.'}),data=await response.json();
+ assert.equal(response.status,200,JSON.stringify(data));assert.equal(p.calls,2);assert.ok(data.pending);assert.equal(data.changed,false);assert.ok(data.pending.changes.some((change:any)=>change.label==='Proyecto'&&change.after===externalProject.title));
+ assert.deepEqual({...f.state.data,preferences:[]},{...before.data,preferences:[]});assert.deepEqual(f.state.audit,before.audit);assert.deepEqual(externalProjects,sourceBefore);
+ const confirmed=await invoke('/api/assistant/confirm',{proposalId:data.pending.id});assert.equal(confirmed.status,200,await confirmed.clone().text());const result=await confirmed.json();assert.equal(result.changed,true);assert.equal(result.pending,null);
+ const created=f.state.data.tasks.find(task=>task.title==='Preparar insumo DU de prueba');assert.ok(created);assert.equal(created.projectId,externalProject.id);assert.equal(created.ownerId,'persona01');assert.equal(created.executionType,'du');assert.equal(f.state.data.tasks.length,before.data.tasks.length+1);
+ assert.deepEqual(f.state.data.projects,before.data.projects);assert.deepEqual(f.state.data.projectLinks,before.data.projectLinks);assert.deepEqual(externalProjects,sourceBefore);assert.equal(f.state.data.projects.some(project=>project.id===externalProject.id),false);assert.equal(f.state.audit.at(-1)?.source,'asistente');assert.equal(f.state.audit.at(-1)?.actorId,'persona01');
+});
+test('a prepared task cannot be confirmed after its external project disappears from the authorized catalog',async()=>{
+ const f=fixture(),p=externalTaskProvider(),before=structuredClone(f.state);
+ const response=await assistantRequest(request('/api/assistant/message',{id:crypto.randomUUID(),message:'Prepará una tarea DU para el proyecto compartido ficticio.'}),f.store,'assistant-test',identity,runtime(p),[structuredClone(externalProject)]),data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.ok(data.pending);
+ const confirmed=await assistantRequest(request('/api/assistant/confirm',{proposalId:data.pending.id}),f.store,'assistant-test',identity,runtime(p),[]);assert.equal(confirmed.status,409,await confirmed.clone().text());assert.equal(p.calls,2);
+ assert.deepEqual({...f.state.data,preferences:[]},{...before.data,preferences:[]});assert.deepEqual(f.state.audit,before.audit);
 });
 test('confirmation cannot be forged, transferred or expanded with client commands',async()=>{
  const f=fixture(),p=provider('proposal'),data=await (await ask(f,p)).json();
