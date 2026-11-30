@@ -1,6 +1,6 @@
 {
   "framework": "vite",
-  "buildCommand": "npm run build:team",
+  "buildCommand": "npm test && npm run build:team",
   "regions": ["gru1"],
   "outputDirectory": "web-dist",
   "crons": [{"path":"/api/jobs/daily","schedule":"0 9 * * *"}],
