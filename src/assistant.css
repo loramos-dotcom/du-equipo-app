@@ -7,6 +7,8 @@
 .assistant-launcher:hover .assistant-greeting::after{border-color:#74a8d7}
 .assistant-launcher:hover .assistant-avatar{transform:translateY(-2px)}
 .assistant-launcher[aria-expanded=true]{opacity:0;pointer-events:none}
+.presentation .assistant-launcher{display:none}
+@media print{.assistant-launcher,.assistant-panel{display:none}}
 /* Keep header controls and search flexible independently of the floating assistant. */
 .topbar.topbar-with-assistant{min-width:0;gap:16px}
 .topbar-with-assistant .breadcrumbs{min-width:0;flex-shrink:1;flex-wrap:wrap;row-gap:2px}
