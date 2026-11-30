@@ -100,3 +100,7 @@ test('audio headers are validated before spending quota; transcription returns a
  bytes.set([0x1a,0x45,0xdf,0xa3]);const result=await assistantRequest(audio(),f.store,'assistant-test',identity,runtime(p));assert.equal(result.status,200);assert.equal((await result.json()).text,'Actualizar el informe de prueba');assert.equal(f.state.data.tasks[0].title,'Informe de prueba');
  const saved=f.state.data.preferences.find(row=>row.key===assistantPrivateKey)!.definition;assert.deepEqual(saved.messages,[]);assert.equal(saved.operations[0].kind,'transcription');assert.equal(JSON.stringify(saved).includes('Actualizar el informe'),false);
 });
+test('provider diagnostics retain only reviewed metadata and never raw errors, keys or prompts',async()=>{
+ const logs:any[]=[],warn=console.warn;console.warn=(...args:unknown[])=>{logs.push(args);};
+ try{const config=assistantRuntime({OPENAI_API_KEY:'fixture-key-private',OPENAI_ASSISTANT_ENABLED:'true',DU_ASSISTANT_DAILY_LIMIT:'2',DU_ASSISTANT_USER_DAILY_LIMIT:'1'},async()=>Response.json({error:{code:'invalid_api_key',param:'model',message:'PRIVATE_PROVIDER_BODY'}},{status:401}));await assert.rejects(config.provider!.respond([{role:'user',content:'PRIVATE_USER_PROMPT'}],[],'instructions',new AbortController().signal));assert.equal(logs[0][1].status,401);assert.equal(logs[0][1].code,'invalid_api_key');for(const secret of ['fixture-key-private','PRIVATE_PROVIDER_BODY','PRIVATE_USER_PROMPT'])assert.equal(JSON.stringify(logs).includes(secret),false);}finally{console.warn=warn;}
+});

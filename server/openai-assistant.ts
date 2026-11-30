@@ -14,8 +14,14 @@ export function assistantRuntime(env:NodeJS.ProcessEnv,transport:typeof fetch=fe
  if(!enabled)return {enabled:false,audioEnabled:false,dailyLimit,userDailyLimit,provider:null};
  const key=env.OPENAI_API_KEY!,model='gpt-6.1-terra';
  const call=async(path:string,body:BodyInit,contentType:string|undefined,signal:AbortSignal)=>{
-  const response=await transport('https://api.openai.com/v1/'+path,{method:'POST',headers:{authorization:'Bearer '+key,...(contentType?{'content-type':contentType}:{})},body,signal,redirect:'error'});
-  if(!response.ok)throw new DomainError(response.status===429?'OpenAI alcanzó el límite de uso. Reintentá más tarde.':'No pudimos completar la consulta con OpenAI. No se guardaron cambios.',response.status===429?429:503);
+  let response:Response;try{response=await transport('https://api.openai.com/v1/'+path,{method:'POST',headers:{authorization:'Bearer '+key,...(contentType?{'content-type':contentType}:{})},body,signal,redirect:'error'});}catch(error){console.warn('du-assistant-provider',{endpoint:path,status:0,code:signal.aborted?'timeout':'network_error'});throw error;}
+  if(!response.ok){
+   let code='provider_error',parameter:string|undefined;
+   try{const error=(await response.json())?.error;if(['invalid_api_key','insufficient_quota','credit_balance_exhausted','model_not_found','unsupported_parameter','invalid_request_error','invalid_function_parameters','rate_limit_exceeded','insufficient_permissions'].includes(error?.code))code=error.code;if(typeof error?.param==='string'&&/^(model|max_output_tokens|reasoning(\.effort)?|store|parallel_tool_calls|tools(\[\d{1,2}\])?(\.[a-z_]+|\[\d{1,3}\])*)$/.test(error.param))parameter=error.param;}catch{/* Never log an unreviewed provider body. */}
+   // Metadata only: never keys, prompts, transcripts, record contents or raw error messages.
+   console.warn('du-assistant-provider',{endpoint:path,status:response.status,code,...(parameter?{parameter}:{})});
+   throw new DomainError(response.status===429?'OpenAI alcanzó el límite de uso. Reintentá más tarde.':'No pudimos completar la consulta con OpenAI. No se guardaron cambios.',response.status===429?429:503);
+  }
   const raw=await response.text();if(raw.length>300000)throw new DomainError('La respuesta del asistente es demasiado extensa.',503);
   try{return JSON.parse(raw);}catch{throw new DomainError('OpenAI devolvió una respuesta no válida.',503);}
  };
