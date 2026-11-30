@@ -58,8 +58,8 @@ async function send(text){await input().fill(text);await input().press('Enter');
 try{
  await page.goto(origin+'/tests/fixtures/assistant-harness.html');await page.waitForLoadState('networkidle');
  await check('no microphone or assistant request before opening',async()=>{assert.equal(calls.length,0);assert.equal(await page.evaluate(()=>window.mediaStats.requested),0);});
- await check('real launcher shows its invitation and avatar without mobile overflow or obstruction',async()=>{
-  const greeting=launcher().getByText('¿En qué puedo ayudarte?',{exact:true});await greeting.waitFor();const avatar=launcher().locator('svg');assert.equal(await avatar.count(),1);assert.equal(await avatar.isVisible(),true);const avatarBounds=await avatar.boundingBox(),greetingBounds=await greeting.boundingBox();assert.ok(avatarBounds.width>=24&&avatarBounds.height>=24);assert.ok(greetingBounds.x+greetingBounds.width<=avatarBounds.x+1);
+ await check('real launcher shows its invitation and loaded Boti logo without mobile overflow or obstruction',async()=>{
+  const greeting=launcher().getByText('¿En qué puedo ayudarte?',{exact:true});await greeting.waitFor();const logo=launcher().locator('img[src="/brand/boti.png"]');assert.equal(await logo.count(),1);assert.equal(await logo.isVisible(),true);await page.waitForFunction(()=>{const image=document.querySelector('button.assistant-launcher img[src="/brand/boti.png"]');return image instanceof HTMLImageElement&&image.complete&&image.naturalWidth>0;});const logoBounds=await logo.boundingBox(),greetingBounds=await greeting.boundingBox();assert.ok(logoBounds.width>=24&&logoBounds.height>=24);assert.ok(greetingBounds.x+greetingBounds.width<=logoBounds.x+1);
   await page.screenshot({path:'.generated/assistant-ui/launcher-desktop.png',fullPage:true});
   for(const width of [320,360]){
    await page.setViewportSize({width,height:720});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

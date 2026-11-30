@@ -1,6 +1,6 @@
 # Asistente de DU
 
-El globo **¿En qué puedo ayudarte?**, junto al avatar azul en la esquina inferior derecha, abre una conversación privada de la cuenta institucional actual. Permite buscar información y preparar cambios de tareas, proyectos DU, incidencias, reuniones, publicaciones, enlaces, compromisos semanales, acuerdos e intervenciones. Usa los permisos y las validaciones existentes. Los proyectos del Tablero vinculado se consultan con la sesión del usuario; su edición continúa en la ficha del proyecto. La gestión de accesos, configuración, Calendar, respaldos y eliminación definitiva no son herramientas del asistente.
+El globo **¿En qué puedo ayudarte?**, junto a la imagen de Boti en la esquina inferior derecha, abre una conversación privada de la cuenta institucional actual. Permite buscar información y preparar cambios de tareas, proyectos DU, incidencias, reuniones, publicaciones, enlaces, compromisos semanales, acuerdos e intervenciones. Usa los permisos y las validaciones existentes. Los proyectos del Tablero vinculado se consultan con la sesión del usuario; su edición continúa en la ficha del proyecto. La gestión de accesos, configuración, Calendar, respaldos y eliminación definitiva no son herramientas del asistente.
 
 1. Escribir una solicitud, o pulsar el micrófono para grabarla.
 2. El audio se transcribe a un borrador editable; revisar y pulsar Enviar. Grabar no ejecuta instrucciones.
@@ -9,6 +9,8 @@ El globo **¿En qué puedo ayudarte?**, junto al avatar azul en la esquina infer
 5. Ver el resultado, abrir los registros relacionados o consultar el historial de operaciones. Los cambios guardados también aparecen en la auditoría habitual con el usuario real y origen `asistente`.
 
 Las propuestas vencen a los diez minutos. Si los datos, permisos o asignaciones cambian, se debe preparar una nueva. La confirmación es por cuenta, valida nuevamente sus permisos y se guarda atómicamente; reintentar la misma confirmación no duplica el cambio. Se prepara una acción por vez.
+
+La imagen de Boti del acceso flotante procede del widget público enlazado por el [sitio de la Ciudad de Buenos Aires](https://buenosaires.gob.ar/gcaba_historico/boti). Se sirve como recurso local en `/brand/boti.png`; el botón abre el Asistente DU de esta aplicación.
 
 ## Activación por quien administra el despliegue
 
