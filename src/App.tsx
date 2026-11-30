@@ -9,6 +9,7 @@ import DetailActions from './DetailActions';
 import RecordActivity from './RecordActivity';
 import {TaskTabs,RecordManagement} from './TaskSheet';
 import {recordProvenance} from './record-provenance';
+import {RichText} from './gestion/components/RichText';
 import {AreaBadge,AreaTags} from './AreaBadge';
 import {areaTheme} from './area-colors';
 import {panelPriority} from '../shared/task-priority';
@@ -179,7 +180,7 @@ export default function App(){
    };
    const assignmentAreas=(v:Record<string,any>)=>d.areas.filter(area=>area.active||(v.areaIds??[]).includes(area.id)).map(area=>({value:area.id,label:area.name+(area.active?'':' (inactiva)')}));
    const chooseAreas=(areaIds:string[],v:Record<string,any>)=>{const people=assignable(v).filter(person=>areaIds.some(id=>taskAreaMembers(s!,id,today).includes(person.value))),ownerId=people.some(person=>person.value===v.ownerId)?v.ownerId:people[0]?.value??v.ownerId;return {...v,areaIds,areaId:areaIds[0]??null,assignmentMode:areaIds.length?'area':'individual',...(!common?{ownerId,validatorId:v.validatorId===ownerId?'':v.validatorId}:{})};};
-   fs=[{key:'title',label:'Título de la tarea',required:true},{key:'description',label:'Descripción',type:'textarea'},
+   fs=[{key:'title',label:'Título de la tarea',required:true},{key:'description',label:'Descripción',type:'richtext'},
     {key:'areaIds',label:'Área',type:'multiselect',options:assignmentAreas,change:chooseAreas},
     {key:'projectId',label:'Proyecto o línea',type:'searchselect',required:taskProjectRequired(s!),...(!common?{action:{label:'Crear proyecto',onClick:createProjectFromTask}}:{}),placeholder:'Buscar proyecto o línea…',options:common?projectOptions:d.projects.filter(p=>!p.archived&&['Activo','En preparación'].includes(p.status)).map(p=>({value:p.id,label:p.title})),change:(value,v)=>chooseAreas(v.areaIds??[],{...v,projectId:value,milestoneId:'',collaborators:[],...(!common?{ownerId:actorId}:{})})},
     {key:'referenceUrl',label:'Enlace (opcional)',type:'url',placeholder:'https://'},
@@ -487,7 +488,7 @@ export default function App(){
    {entity==='projects'&&<><ProjectSummary fields={projectFields} tasks={relatedTasks} onOpenTask={taskId=>open('tasks',taskId)}/>{projectSheetContext?.id===id&&externalLinkUrl(projectSheetContext.data.briefUrl)&&<a className="btn" href={externalLinkUrl(projectSheetContext.data.briefUrl)!} target="_blank" rel="noopener noreferrer">Abrir brief <ExternalLink size={14}/></a>}</>}
    {entity==='tasks'&&<>
     {taskBlocked&&coordinationHelp(r)}
-    {taskText.description&&<p className="detail-description task-detail-description">{taskText.description}</p>}
+    {taskText.description&&<p className="detail-description task-detail-description"><RichText value={taskText.description}/></p>}
     <WorkContext showType={false} row={r} rows={d.tasks} onOpen={linked=>open('tasks',linked)}/>
     {r.referenceUrl&&<p className="task-reference"><a className="text-button" href={r.referenceUrl} target="_blank" rel="noopener noreferrer">Abrir enlace<ExternalLink size={13}/></a></p>}
     {r.resolutionNote&&<div className="result-box"><span className="section-kicker">ÚLTIMA ENTREGA O RESOLUCIÓN</span><p>{r.resolutionNote}</p></div>}
