@@ -112,7 +112,7 @@ try{
   await form().getByLabel('Quién ejecuta',{exact:true}).selectOption('area');await form().getByLabel('Área responsable de ejecución',{exact:true}).selectOption('sstedu');assert.equal(await form().getByLabel('Referente DU',{exact:true}).inputValue(),'persona05');await save();
   const row=state.data.tasks.at(-1);assert.equal(row.executionType,'area');assert.equal(row.executionAreaId,'sstedu');assert.equal(row.ownerId,'persona05');
   const execution=detail().locator('.task-detail-meta>div').filter({has:page.getByText('Responsable de ejecución',{exact:true})});await execution.getByText('SSTEDU',{exact:true}).waitFor();await detail().getByText('Seguimiento DU',{exact:true}).waitFor();
-  await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();await form().getByLabel('Quién ejecuta',{exact:true}).selectOption('du');await form().getByLabel('Motivo del cambio',{exact:true}).fill('El referente DU ejecuta esta entrega');await form().getByRole('button',{name:'Guardar cambios',exact:true}).click();await form().waitFor({state:'hidden'});
+  await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();await form().getByLabel('Quién ejecuta',{exact:true}).selectOption('du');await form().getByRole('button',{name:'Guardar cambios',exact:true}).click();await form().waitFor({state:'hidden'});
   assert.equal(state.data.tasks.find(task=>task.id===row.id).executionAreaId,null);assert.equal(state.data.tasks.find(task=>task.id===row.id).ownerId,'persona05');await detail().getByText('Responsable',{exact:true}).waitFor();assert.equal(await detail().getByText('Seguimiento DU',{exact:true}).count(),0);
   await closeDetail();await page.reload();await page.locator('.task-name').filter({hasText:'Entrega que ejecuta un área'}).click();await detail().getByText('Responsable',{exact:true}).waitFor();assert.equal(await detail().getByText('Seguimiento DU',{exact:true}).count(),0);
  });
@@ -207,7 +207,7 @@ try{
   });
   await form().getByRole('button',{name:'Lista con viñetas',exact:true}).click();
   assert.deepEqual(await description.locator('ul li').allTextContents(),['Primer paso','Segundo paso']);
-  await form().getByLabel('Motivo del cambio',{exact:true}).fill('Organizar las instrucciones de la tarea');
+  assert.equal(await form().getByLabel('Motivo del cambio',{exact:true}).count(),0);
   await form().getByRole('button',{name:'Guardar cambios',exact:true}).click();
   await form().waitFor({state:'hidden'});
   const saved=state.data.tasks.find(task=>task.title===title);

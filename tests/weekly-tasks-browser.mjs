@@ -135,19 +135,18 @@ try{
   assert.equal(await upper().getByRole('button',{name:/Quitar de esta semana/}).count(),0);assert.equal(await upper().locator('[data-movable]').count(),0);
   await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).selectOption('persona05');
  });
- await check('Coordinación puede mover tareas de un plan ajeno y guardar un motivo opcional en el historial',async()=>{
+ await check('Coordinación puede mover tareas de un plan ajeno sin motivo',async()=>{
   signedInAs='persona01';
   await page.setViewportSize({width:1440,height:1000});await page.reload();
   await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).selectOption('persona05');
-  const title='Preparar informe de prueba',reason='Ajustar la carga de la semana',before=structuredClone(state.data.tasks.find(t=>t.id==='priority'));
+  const title='Preparar informe de prueba',before=structuredClone(state.data.tasks.find(t=>t.id==='priority'));
   const taskInWeek=task(upper(),title),taskInRest=task(lower(),title),dialog=page.getByRole('dialog',{name:'Quitar de esta semana',exact:true});
   await taskInWeek.getByRole('button',{name:'Quitar de esta semana: '+title,exact:true}).click();
   await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
   await taskInWeek.waitFor();
   assert.equal(state.data.plans.find(p=>p.ownerId==='persona05'&&p.weekId===week).taskSelections.priority,true);
   await taskInWeek.dragTo(lower());
-  const reasonField=dialog.getByLabel('Motivo del cambio (opcional)',{exact:true});
-  assert.equal(await reasonField.getAttribute('required'),null);
+  assert.equal(await dialog.getByLabel(/Motivo del cambio/).count(),0);
   await dialog.getByRole('button',{name:'Quitar de esta semana',exact:true}).click();
   await taskInRest.waitFor();
   const plan=state.data.plans.find(p=>p.ownerId==='persona05'&&p.weekId===week);
@@ -158,10 +157,10 @@ try{
   await page.getByRole('combobox',{name:'Dueño del plan semanal',exact:true}).selectOption('persona05');
   await taskInRest.getByRole('button',{name:'Agregar a esta semana: '+title,exact:true}).click();
   const addDialog=page.getByRole('dialog',{name:'Agregar a esta semana',exact:true});
-  await addDialog.getByLabel('Motivo del cambio (opcional)',{exact:true}).fill(reason);
+  assert.equal(await addDialog.getByLabel(/Motivo del cambio/).count(),0);
   await addDialog.getByRole('button',{name:'Agregar a esta semana',exact:true}).click();
   await taskInWeek.waitFor();
-  assert.ok(state.audit.some(entry=>entry.entity==='plans'&&entry.entityId===plan.id&&entry.actorId==='persona01'&&entry.reason===reason));
+  assert.ok(state.audit.some(entry=>entry.entity==='plans'&&entry.entityId===plan.id&&entry.actorId==='persona01'&&entry.reason===''));
   signedInAs='persona05';await page.reload();await taskInWeek.waitFor();
  });
  await check('Un vencimiento de esta semana aparece en La DU y Mi semana para responsable y colaborador',async()=>{

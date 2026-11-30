@@ -44,9 +44,10 @@ test('Reasignar transfiere el seguimiento y conserva quién ejecuta y las versio
  const next=command(state,'reassign_task',{ownerId:'persona02',reason:'Transferir el seguimiento'},'tasks','t1','persona01').state,row=next.data.tasks.find(task=>task.id==='t1')!;
  assert.equal(row.ownerId,'persona02');assert.equal(row.executionAreaId,'sstedu');assert.equal(row.executionType,'area');assert.deepEqual(next.snapshots,frozen);
 });
-test('Cambiar quién ejecuta exige versión vigente, motivo y resolver antes una validación pendiente',()=>{
+test('Cambiar quién ejecuta exige versión vigente y resolver antes una validación pendiente',()=>{
  const made=create(seed(now),{executionType:'du'});
- assert.throws(()=>command(made.state,'update',{executionType:'area',executionAreaId:'sstedu'},'tasks',made.row.id),/motivo/i);
+ const next=command(made.state,'update',{executionType:'area',executionAreaId:'sstedu'},'tasks',made.row.id).state;
+ assert.equal(next.data.tasks.find(row=>row.id===made.row.id)?.executionAreaId,'sstedu');
  assert.throws(()=>execute(made.state,'persona05',{id:crypto.randomUUID(),kind:'update',entity:'tasks',entityId:made.row.id,expectedVersion:999,data:{executionType:'area',executionAreaId:'sstedu',reason:'Cambio'}},now),/actualiz|cambi|versión/i);
  const validating=structuredClone(made.state);validating.data.tasks.find(row=>row.id===made.row.id)!.status='Para validar';
  assert.throws(()=>update(validating,made.row.id,{executionType:'area',executionAreaId:'sstedu'}),/En curso/);

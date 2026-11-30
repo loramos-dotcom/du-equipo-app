@@ -88,7 +88,7 @@ try{
  });
  identity={id:'verified-member',email:emails.persona05,provider:'google',verified:true};await page.reload();await showPage();await screen().getByRole('button',{name:'Resueltas',exact:true}).click();await openTask();
  await check('Actualizar el estado de la tarea cierra el bloqueo sin otra gestión independiente',async()=>{
-  await block('Bloqueo que se resolverá desde el estado');await detail().getByRole('button',{name:'Actualizar estado',exact:true}).click();await form().getByLabel('Nuevo estado',{exact:true}).selectOption('En curso');await form().getByLabel('Nota de avance, entrega o motivo',{exact:true}).fill('Se confirmó el dato faltante');await save('Guardar cambios');assert.equal(activeTaskIssues(state.data.issues,taskId).length,0);assert.equal(task().status,'En curso');
+  await block('Bloqueo que se resolverá desde el estado');await detail().getByRole('button',{name:'Actualizar estado',exact:true}).click();await form().getByLabel('Nuevo estado',{exact:true}).selectOption('En curso');await form().getByLabel('Nota de avance o entrega',{exact:true}).fill('Se confirmó el dato faltante');await save('Guardar cambios');assert.equal(activeTaskIssues(state.data.issues,taskId).length,0);assert.equal(task().status,'En curso');
  });
  await check('Los problemas de proyectos se conservan y se gestionan desde su ficha sin entrar en Bloqueos y ayuda',async()=>{
   await showPage();assert.equal(await screen().getByRole('button',{name:/^Problemas de proyectos/}).count(),0);

@@ -19,10 +19,12 @@ test('Eliminar una actualización propia conserva contenido y autoría en audito
  for(const c of ['projects','tasks','weeks','plans','commitments'] as const)assert.deepEqual(removed.data[c],before[c]);}
 });
 
-test('Eliminar novedades exige autor con permiso vigente o Coordinación, versión, motivo y confirmación',()=>{
+test('Eliminar novedades exige autor con permiso vigente o Coordinación, versión y confirmación',()=>{
  const f=fixture(),made=post(f.state,'tasks',f.taskId),id=made.result.id;
  assert.throws(()=>call(made.state,'persona02','delete_update','comments',{reason:'x'},id),/Confirmá/);
- assert.throws(()=>call(made.state,'persona05','delete_update','comments',{reason:' ',confirmDeletion:true},id),/Motivo/);
+ const deletedByAuthor=call(made.state,'persona05','delete_update','comments',{confirmDeletion:true},id);
+ assert.equal(deletedByAuthor.result.deleted,true);
+ assert.equal(deletedByAuthor.state.audit.at(-1)?.reason,'');
  assert.ok(call(made.state,'persona01','delete_update','comments',{reason:'x',confirmDeletion:true},id).result.deleted);
  const other=post(made.state,'tasks',f.taskId,'Novedad de Coordinación','persona01');assert.throws(()=>call(other.state,'persona05','delete_update','comments',{reason:'x',confirmDeletion:true},other.result.id),/autor/);
  const ordinary=call(made.state,'persona05','create','comments',{targetType:'tasks',targetId:f.taskId,body:'Comentario'});assert.throws(()=>call(ordinary.state,'persona05','delete_update','comments',{reason:'x',confirmDeletion:true},ordinary.result.id),/no es una actualización/);
