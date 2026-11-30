@@ -33,4 +33,6 @@ No ejecutar `bootstrap:team`, `prepare:team` ni SQL de instalación sobre la bas
 
 Ver [operación](docs/OPERACION.md) y [colaboración](docs/COLABORACION.md).
 
+El [asistente integrado](docs/ASISTENTE.md) permite consultas por texto y dictado, propuestas de cambios con confirmación y un historial privado. Se entrega desactivado; la API de OpenAI requiere configuración y autorización de consumo independientes de los planes gratuitos actuales.
+
 Prueba de colaboración desde Codex

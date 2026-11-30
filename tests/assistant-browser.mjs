@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdir,writeFile} from 'node:fs/promises';
+const require=createRequire(import.meta.url);
+let chromium;try{({chromium}=require('playwright'));}catch{({chromium}=createRequire(new URL('../.generated/project-task-completion-tools/package.json',import.meta.url))('playwright'));}
+let origin=process.env.DU_TEST_ORIGIN??'';
+let server;if(!origin){const {createServer}=await import('vite');server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});await server.listen();origin='http://127.0.0.1:'+server.httpServer.address().port;}
+await mkdir('.generated/assistant-ui',{recursive:true});
+const browser=await chromium.launch({headless:true}),context=await browser.newContext(),page=await context.newPage();
+const passed=[],errors=[],calls=[];
+let enabled=true,audioEnabled=true,mode='query',messageFailure=false,networkFailure=false,transcript='Texto dictado de prueba',sequence=0;
+const sessions=new Map(),session=owner=>{if(!sessions.has(owner))sessions.set(owner,{messages:[],operations:[],pending:null});return sessions.get(owner);};
+const reference={entity:'tasks',id:'fixture-task',label:'Tarea de prueba'},at=()=>new Date().toISOString();
+const operation=(kind,summary,status='completed')=>({id:'operation-'+(++sequence),at:at(),kind,summary,status,references:[reference]});
+page.on('pageerror',error=>errors.push(error.message));
+await context.addInitScript(()=>{
+ window.mediaStats={started:0,stopped:0,requested:0,instances:[]};
+ const stream=()=>({getTracks:()=>[{stop(){window.mediaStats.stopped++;}}]});
+ Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{window.mediaStats.requested++;if(window.mediaDelay)await new Promise(resolve=>window.resolveMedia=resolve);return stream();}}});
+ class FakeRecorder{
+  static isTypeSupported(type){return type.startsWith('audio/webm');}
+  constructor(stream,options){this.stream=stream;this.mimeType=options?.mimeType??'audio/webm';this.state='inactive';window.mediaStats.instances.push(this);}
+  start(){this.state='recording';window.mediaStats.started++;}
+  stop(){this.state='inactive';const size=window.audioSize??16;queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['a'.repeat(size)],{type:this.mimeType})});this.onstop?.();});}
+ }
+ window.MediaRecorder=FakeRecorder;
+});
+await context.route('**/*',async route=>{
+ const request=route.request(),url=new URL(request.url());
+ if(url.origin!==origin){await route.abort();return;}
+ if(!url.pathname.startsWith('/api/assistant')){await route.continue();return;}
+ const owner=request.headers()['x-du-assistant-owner'];assert.ok(owner,'owner header required');
+ const action=url.pathname.slice('/api/assistant'.length),body=action==='/transcribe'?null:request.postData()?request.postDataJSON():null;
+ calls.push({owner,action,body,contentType:request.headers()['content-type']??'',bytes:request.postDataBuffer()?.length??0});
+ const current=session(owner),reply=(value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
+ if(!action){await reply({status:{enabled,audioEnabled,message:''},session:current});return;}
+ if(action==='/transcribe'){await reply({text:transcript});return;}
+ if(action==='/message'){
+  if(networkFailure){networkFailure=false;await route.abort('failed');return;}
+  if(messageFailure){messageFailure=false;await reply({error:'provider-detail-should-never-display'},503);return;}
+  assert.match(body.id,/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i);
+  current.messages.push({id:'message-'+(++sequence),role:'user',text:body.message,at:at()},{id:'message-'+(++sequence),role:'assistant',text:mode==='proposal'?'Revisá el cambio propuesto.':'Encontré **una tarea** para vos.',at:at()});
+  if(mode==='proposal'){current.pending={id:'proposal-'+sequence,title:'Actualizar tarea de prueba',changes:[{label:'Estado',before:'Pendiente',after:'Terminada'}],sensitive:true,expiresAt:new Date(Date.now()+60000).toISOString()};current.operations.push(operation('proposed','Cambio de prueba propuesto','pending'));}
+  else current.operations.push(operation('query','Consulta de prueba'));
+  await reply({...current,references:[reference],changed:false});return;
+ }
+ if(action==='/confirm'||action==='/cancel'){
+  assert.equal(body.proposalId,current.pending?.id);current.pending=null;current.operations.push(operation(action==='/confirm'?'confirmed':'cancelled',action==='/confirm'?'Cambio de prueba guardado':'Propuesta de prueba cancelada',action==='/confirm'?'completed':'cancelled'));
+  await reply({...current,references:[reference],changed:action==='/confirm'});return;
+ }
+ if(action==='/reset'){current.messages=[];current.pending=null;await reply(current);return;}
+ await reply({},404);
+});
+async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
+const panel=()=>page.locator('dialog.assistant-panel[open]'),input=()=>panel().getByRole('textbox',{name:'Mensaje para el asistente'});
+async function open(){await page.getByRole('button',{name:'Abrir Asistente DU',exact:true}).click();await input().waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('dialog textarea')?.disabled);}
+async function send(text){await input().fill(text);await input().press('Enter');await panel().getByRole('button',{name:'Enviar',exact:true}).waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('dialog .assistant-send')?.disabled||document.querySelector('dialog textarea')?.value==='');}
+try{
+ await page.goto(origin+'/tests/fixtures/assistant-harness.html');await page.waitForLoadState('networkidle');
+ await check('no microphone or assistant request before opening',async()=>{assert.equal(calls.length,0);assert.equal(await page.evaluate(()=>window.mediaStats.requested),0);});
+ enabled=false;await page.getByRole('button',{name:'Abrir Asistente DU',exact:true}).click();await panel().getByText('El asistente todavía no está habilitado. Coordinación debe configurar OpenAI.',{exact:true}).waitFor();
+ await check('disabled copy and no raw provider configuration',async()=>{assert.equal(await input().isDisabled(),true);assert.equal(await panel().getByText(/token|api key|modelo|USD/i).count(),0);await panel().getByRole('button',{name:'Cerrar asistente'}).click();});
+ enabled=true;await open();
+ await check('Shift+Enter edits and Enter sends with owner and UUID',async()=>{await input().fill('Consulta de prueba');await input().press('Shift+Enter');assert.equal(calls.filter(c=>c.action==='/message').length,0);await input().press('Enter');await panel().getByText('Encontré una tarea para vos.').waitFor();assert.equal(calls.at(-1).owner,'fixture-one');assert.equal(await panel().getByRole('log').locator('strong').filter({hasText:'una tarea'}).count(),1);});
+ await check('references open existing records and close the dialog',async()=>{await panel().getByRole('button',{name:'Tarea de prueba'}).click();assert.equal(await panel().count(),0);assert.deepEqual(await page.evaluate(()=>window.openedReference),reference);await open();});
+ mode='proposal';await send('Cambiar estado de una tarea');
+ await check('sensitive preview requires review before confirmation',async()=>{await panel().getByRole('heading',{name:'Actualizar tarea de prueba'}).waitFor();assert.equal(await panel().getByRole('button',{name:'Confirmar cambios'}).isDisabled(),true);await panel().getByRole('checkbox',{name:'Revisé los cambios y quiero aplicarlos.'}).check();await panel().getByRole('button',{name:'Confirmar cambios'}).click();await panel().getByText('Cambios confirmados.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.refreshCount),1);assert.equal(calls.filter(c=>c.action==='/confirm').length,1);});
+ await send('Otra propuesta de prueba');
+ await check('cancel proposal and retained activity',async()=>{await panel().getByRole('heading',{name:'Actualizar tarea de prueba'}).waitFor();await panel().getByRole('button',{name:'Cancelar propuesta'}).click();await panel().getByText('Propuesta cancelada.',{exact:true}).waitFor();await panel().getByRole('tab',{name:'Tu actividad'}).click();await panel().getByText('Propuesta de prueba cancelada',{exact:true}).waitFor();assert.equal(calls.filter(c=>c.action==='/cancel').length,1);await panel().getByRole('tab',{name:'Conversación'}).click();});
+ await check('reset clears conversation and keeps operations',async()=>{const count=session('fixture-one').operations.length;await panel().getByRole('button',{name:'Nueva conversación'}).click();await panel().getByText('Conversación nueva. Tu actividad y el historial de los registros se conservan.',{exact:true}).waitFor();assert.equal(session('fixture-one').messages.length,0);assert.equal(session('fixture-one').operations.length,count);});
+ await check('recording is opt-in, transcript editable and never auto sent',async()=>{const count=calls.filter(c=>c.action==='/message').length;await panel().getByRole('button',{name:'Grabar mensaje de audio'}).click();await panel().getByRole('button',{name:'Detener y transcribir audio'}).waitFor();await panel().getByRole('button',{name:'Detener y transcribir audio'}).click();await panel().getByText('Audio transcrito. Revisá y editá el mensaje antes de enviarlo.',{exact:true}).waitFor();assert.equal(await input().inputValue(),transcript);assert.equal(calls.filter(c=>c.action==='/message').length,count);const request=calls.findLast(c=>c.action==='/transcribe');assert.equal(request.contentType,'audio/webm');assert.equal(request.bytes,16);assert.ok(await page.evaluate(()=>window.mediaStats.stopped>0));await input().fill('Dictado editado por persona');assert.equal(await input().inputValue(),'Dictado editado por persona');});
+ await check('audio discard and oversize never upload',async()=>{const count=calls.filter(c=>c.action==='/transcribe').length;await panel().getByRole('button',{name:'Grabar mensaje de audio'}).click();await panel().getByRole('button',{name:'Descartar audio'}).click();assert.equal(calls.filter(c=>c.action==='/transcribe').length,count);await page.evaluate(()=>window.audioSize=900001);await panel().getByRole('button',{name:'Grabar mensaje de audio'}).click();await panel().getByRole('button',{name:'Detener y transcribir audio'}).click();await panel().getByText('El audio alcanzó el tamaño permitido. Grabá un mensaje más breve.',{exact:true}).waitFor();assert.equal(calls.filter(c=>c.action==='/transcribe').length,count);await page.evaluate(()=>window.audioSize=16);});
+ mode='query';messageFailure=true;await input().fill('Mensaje conservado al fallar');await input().press('Enter');
+ await check('safe HTTP failures preserve text and release rejected request ID',async()=>{await panel().getByText('No pudimos completar la operación. Podés volver a intentar.',{exact:true}).waitFor();assert.equal(await input().inputValue(),'Mensaje conservado al fallar');assert.equal(await panel().getByText('provider-detail-should-never-display',{exact:true}).count(),0);const first=calls.findLast(c=>c.action==='/message');await input().press('Enter');await panel().getByText('Encontré una tarea para vos.').waitFor();const retry=calls.findLast(c=>c.action==='/message');assert.notEqual(retry.body.id,first.body.id);});
+ await check('unknown network result reuses idempotency key',async()=>{networkFailure=true;await input().fill('Consulta con respuesta incierta');await input().press('Enter');await panel().getByText('No pudimos confirmar la respuesta. Conservamos tu mensaje para que puedas reintentar.',{exact:true}).waitFor();const first=calls.findLast(c=>c.action==='/message');await input().press('Enter');await page.waitForFunction(()=>document.querySelector('dialog textarea')?.value==='');assert.equal(calls.findLast(c=>c.action==='/message').body.id,first.body.id);});
+ await check('mobile layout, keyboard focus and backdrop',async()=>{await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.generated/assistant-ui/mobile.png',fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);const bounds=await panel().boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=390);await input().focus();for(let i=0;i<12;i++)await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>!!document.activeElement?.closest('dialog')),true);await page.keyboard.press('Escape');assert.equal(await panel().count(),0);await page.setViewportSize({width:1280,height:900});await open();await page.screenshot({path:'.generated/assistant-ui/desktop.png',fullPage:true});await page.mouse.click(15,450);assert.equal(await panel().count(),0);await open();});
+ await check('owner change clears private draft/history and stops recording',async()=>{await input().fill('Privado del primer usuario');await panel().getByRole('button',{name:'Grabar mensaje de audio'}).click();const stopped=await page.evaluate(()=>window.mediaStats.stopped);await page.evaluate(()=>window.harness.owner('fixture-two'));await page.waitForFunction(()=>document.querySelector('dialog textarea')?.value==='');assert.ok(await page.evaluate(()=>window.mediaStats.stopped)>stopped);assert.equal(await panel().getByText('Privado del primer usuario',{exact:true}).count(),0);assert.equal(session('fixture-two').messages.length,0);assert.equal(calls.at(-1).owner,'fixture-two');});
+ await check('late permission resolution and logout clean tracks without upload',async()=>{await page.evaluate(()=>window.mediaDelay=true);await panel().getByRole('button',{name:'Grabar mensaje de audio'}).click();await panel().getByText('Abriendo micrófono…',{exact:true}).waitFor();const count=calls.filter(c=>c.action==='/transcribe').length,stopped=await page.evaluate(()=>window.mediaStats.stopped);await page.evaluate(()=>window.harness.logout());await page.evaluate(()=>window.resolveMedia());await page.waitForFunction(previous=>window.mediaStats.stopped>previous,stopped);assert.equal(await panel().count(),0);assert.equal(calls.filter(c=>c.action==='/transcribe').length,count);assert.equal(await page.evaluate(()=>localStorage.length),0);assert.equal(await page.evaluate(()=>sessionStorage.length),0);});
+ assert.deepEqual(errors,[]);await mkdir('.generated/assistant-ui',{recursive:true});await writeFile('.generated/assistant-ui/results.json',JSON.stringify({passed,requests:calls.length,errors},null,2));console.log('PASS '+passed.length+' synthetic UI scenarios');
+}finally{await browser.close();await server?.close();}

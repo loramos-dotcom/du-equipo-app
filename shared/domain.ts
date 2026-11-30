@@ -20,6 +20,7 @@ import type {TeamTaskPriority} from './meetings.ts';
 import {isManagementProject,projectContexts,referencedProjects} from './project-context.ts';
 import {collections,taskStatuses,outcomes,capacities,deliveryStatuses,addDays,weekStart,weekBounds,dateInBA,normalize} from './model.ts';
 import {personalNotesKey} from './personal-notes.ts';
+import {withoutAssistantPrivateData} from './assistant.ts';
 import type {State,Row,Collection,Command} from './model.ts';
 import {deletionImpactKey,deletionPlan,mayDelete,partitionDeleted,trashSummaries} from './deletion.ts';
 import type {Deletable,Detachment} from './deletion.ts';
@@ -43,7 +44,7 @@ const fields:Partial<Record<Collection,string[]>>={
 const terminals=['Terminada','Cancelada'];
 const isObject=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function validDate(value:any,label='Fecha',mandatory=false){if(!value&&!mandatory)return;if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value+'T12:00:00Z'))||new Date(value+'T12:00:00Z').toISOString().slice(0,10)!==value)fail(`${label}: ingresá una fecha válida.`);}
-export function execute(input:State,actorId:string,command:Command,now=new Date(),execution?:{jobId?:string;calendarEvent?:TeamEvent;boardEvents?:TeamEvent[];boardProjectId?:string}):{state:State;result:any}{
+export function execute(input:State,actorId:string,command:Command,now=new Date(),execution?:{source?:'asistente';jobId?:string;calendarEvent?:TeamEvent;boardEvents?:TeamEvent[];boardProjectId?:string}):{state:State;result:any}{
  if(!isObject(command)||typeof command.id!=='string'||typeof command.kind!=='string'||command.data!==undefined&&!isObject(command.data))fail('La solicitud debe incluir una operación, un identificador y datos válidos.',400);
  const s=structuredClone(input),d=s.data;for(const c of collections)d[c]??=[];const externalProjects=projectContexts(s);if(execution)for(const link of [...d.projectLinks,...d.recurrences.filter(r=>isManagementProject(r.projectId)&&!d.projectLinks.some(l=>'gestion:'+l.sourceId===r.projectId)).map(r=>({sourceId:r.projectId.slice(8),version:r.version,members:d.members.filter(m=>m.active).map(m=>m.id),leadId:null}))]){if(!externalProjects.some(p=>p.sourceId===link.sourceId))externalProjects.push({id:'gestion:'+link.sourceId,version:link.version,sourceId:link.sourceId,title:'Proyecto compartido vinculado',status:'Activo',members:link.members??[],leadId:link.leadId});}delete s.externalProjects;const actor=(execution&&actorId==='system:daily'&&['generate_occurrences','generate_notifications','sync_board_preparation'].includes(command.kind)?{id:actorId,name:'Proceso diario de DU Equipo',email:null,active:true,role:'Coordinación'}:d.members.find(x=>x.id===actorId&&x.active))??fail('Tu acceso no está activo. Consultá con coordinación.',403);
  if(!command.id||command.id.length>100)fail('Falta el identificador de la solicitud.',400);
@@ -51,7 +52,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  if(['actorId','actor_id','workspaceId','workspace_id','authUserId','auth_user_id','activatedAt','createdBy','updatedBy','version','deletedAt','deletedBy','deletionId','deletionRoot','deletionDetaches'].some(k=>k in a))fail('La identidad y los datos del sistema se obtienen en el servidor.',400);
  const hash=JSON.stringify({...command,id:undefined}),receipt=Object.hasOwn(s.receipts,command.id)?s.receipts[command.id]:undefined;
  if(receipt){if(receipt.hash!==hash||receipt.actorId!==actorId)fail('El identificador ya fue usado con otra solicitud.',409);return {state:s,result:receipt.result};}
- const at=now.toISOString(),today=dateInBA(now),coord=actor.role==='Coordinación';
+ const at=now.toISOString(),today=dateInBA(now),coord=actor.role==='Coordinación',auditSource=execution?.jobId?'proceso automático':execution?.source==='asistente'?'asistente':'interfaz';
  const deleted=partitionDeleted(s);delete s.trash;
  const purgedTasks=[...s.audit.filter(e=>e.entity==='tasks'&&e.action==='eliminar definitivamente').flatMap(e=>e.before?[e.before]:[]),...(s.ledger?.purgedOccurrences??[])];
  const nextTaskCode=()=>`T${Math.max(s.ledger?.maxTaskCode??100,...[...d.tasks,...deleted.tasks,...purgedTasks].map(t=>/^T\d+$/.test((t as Row).code??'')?Number((t as Row).code.slice(1)):100))+1}`;
@@ -199,7 +200,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   if(!(entry.targetType==='projects'?lead(target):taskEditor(target))||!coord&&entry.authorId!==actorId)fail('Solo el autor con permiso vigente o Coordinación puede eliminar esta actualización.',403);
   if(a.confirmDeletion!==true)fail('Confirmá la eliminación de la actualización.');
   d.comments=d.comments.filter(row=>row.id!==entry.id);
-  s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:'comments',entityId:entry.id,action:'eliminar actualización',before:structuredClone(entry),after:null,fields:Object.keys(entry),reason:changeReason,operationId:command.id,source:execution?.jobId?'proceso automático':'interfaz'});
+  s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:'comments',entityId:entry.id,action:'eliminar actualización',before:structuredClone(entry),after:null,fields:Object.keys(entry),reason:changeReason,operationId:command.id,source:auditSource});
   result={id:entry.id,entity:'comments',deleted:true};break;
  }
  case 'delete':{
@@ -223,7 +224,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   if(a.confirmPermanentDeletion!==true)fail('Confirmá que entendés que el registro no se podrá recuperar.');
   if(!r.deletionId)fail('No se pudo identificar el conjunto eliminado.',409);
   let removed=0;
-  for(const c of collections){const batch=deleted[c].filter(x=>x.deletionId===r.deletionId);deleted[c]=deleted[c].filter(x=>x.deletionId!==r.deletionId);for(const row of batch){removed++;s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:c,entityId:row.id,action:'eliminar definitivamente',before:structuredClone(row),after:null,fields:Object.keys(row),reason:changeReason,operationId:command.id,source:execution?.jobId?'proceso automático':'interfaz'});}}
+  for(const c of collections){const batch=deleted[c].filter(x=>x.deletionId===r.deletionId);deleted[c]=deleted[c].filter(x=>x.deletionId!==r.deletionId);for(const row of batch){removed++;s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:c,entityId:row.id,action:'eliminar definitivamente',before:structuredClone(row),after:null,fields:Object.keys(row),reason:changeReason,operationId:command.id,source:auditSource});}}
   result={id:r.id,entity,purged:true,removed};break;
  }
  case 'restore_deleted':{
@@ -535,9 +536,9 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  case 'read_notification':{const n=get('notifications',command.entityId!);if(n.ownerId!==actorId)fail('Aviso de otra persona.',403);n.read=true;break;}
  case 'require_task_projects':{
   checkCoord();if(d.tasks.some(task=>!task.archived&&!task.projectId)||d.recurrences.some(template=>template.active&&!template.projectId))fail('Vinculá primero las tareas y recurrencias vigentes con sus proyectos.');
-  const before={id:s.workspaceId,version:input.revision,...s.settings};s.settings.requireTaskProject=true;s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:'settings',entityId:s.workspaceId,action:'modificar',before,after:{id:s.workspaceId,version:input.revision+1,...s.settings},fields:['requireTaskProject'],reason:changeReason,operationId:command.id,source:'interfaz'});break;
+  const before={id:s.workspaceId,version:input.revision,...s.settings};s.settings.requireTaskProject=true;s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:'settings',entityId:s.workspaceId,action:'modificar',before,after:{id:s.workspaceId,version:input.revision+1,...s.settings},fields:['requireTaskProject'],reason:changeReason,operationId:command.id,source:auditSource});break;
  }
- case 'settings':{checkCoord();for(const key of ['staleDays','dueDays','priorityLimit'] as const){if(a[key]!==undefined){const n=Number(a[key]);if(n<1||n>90||!Number.isInteger(n))fail('Los parámetros deben ser enteros entre 1 y 90.');s.settings[key]=n;}}s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:'settings',entityId:s.workspaceId,action:'modificar',before:{id:s.workspaceId,version:input.revision,...input.settings},after:{id:s.workspaceId,version:s.revision+1,...s.settings},fields:Object.keys(a).filter(k=>k in s.settings),reason:changeReason,operationId:command.id,source:execution?.jobId?'proceso automático':'interfaz'});break;}
+ case 'settings':{checkCoord();for(const key of ['staleDays','dueDays','priorityLimit'] as const){if(a[key]!==undefined){const n=Number(a[key]);if(n<1||n>90||!Number.isInteger(n))fail('Los parámetros deben ser enteros entre 1 y 90.');s.settings[key]=n;}}s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:'settings',entityId:s.workspaceId,action:'modificar',before:{id:s.workspaceId,version:input.revision,...input.settings},after:{id:s.workspaceId,version:s.revision+1,...s.settings},fields:Object.keys(a).filter(k=>k in s.settings),reason:changeReason,operationId:command.id,source:auditSource});break;}
  case 'recover_occurrences':{
   const r=get('recurrences',a.recurrenceId);own(r.ownerId);version(r);if(!Array.isArray(a.dates)||!a.dates.length||a.dates.some((date:string)=>!(r.pendingDates??[]).includes(date)))fail('Elegí fechas pendientes de esta plantilla.');if(!['generate','discard'].includes(a.action))fail('Elegí generar o descartar las ocurrencias.');
   let created=0;for(const date of [...new Set(a.dates)] as string[]){validDate(date,'Ocurrencia',true);if(a.action==='discard')r.dismissedDates=[...new Set([...(r.dismissedDates??[]),date])];else if(![...d.tasks,...deleted.tasks,...purgedTasks].some(t=>t.recurrenceId===r.id&&t.occurrenceDate===date)){const t=newRow('tasks',{...pick(r,['executionType','executionAreaId']),title:r.title,description:r.description??'',ownerId:r.ownerId,projectId:r.projectId??null,status:'Pendiente',priority:r.priority??'Media',requiresValidation:!!r.requiresValidation,validatorId:r.validatorId??null,code:nextTaskCode(),dueDate:date,originalDueDate:date,collaborators:r.collaborators??[],links:[],recurrenceId:r.id,occurrenceDate:date,origin:'Rutina recuperada'});taskRefs(t,r);created++;}}
@@ -621,7 +622,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   for(const i of d.interventions.filter(i=>i.status!=='Resuelta'&&i.neededBy<today&&d.issues.some(issue=>issue.id===i.issueId&&!['Resuelta','Descartada'].includes(issue.status))))for(const member of d.members.filter(m=>m.active&&m.role==='Coordinación'))notify(member.id,'Intervención vencida','interventions',i.id,i.request);
   for(const r of d.recurrences.filter(r=>r.pendingReassignment||r.lastGenerationError||(r.pendingDates??[]).length))for(const member of d.members.filter(m=>m.active&&m.role==='Coordinación'))notify(member.id,'Revisar recurrencia','recurrences',r.id,r.title+': hay ocurrencias o asignaciones para revisar');break;
  }
- case 'export':{if(a.full)checkCoord();s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email,entity:'export',entityId:s.workspaceId,action:'exportar',before:null,after:null,fields:[],reason:changeReason,operationId:command.id,source:execution?.jobId?'proceso automático':'interfaz'});break;}
+ case 'export':{if(a.full)checkCoord();s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email,entity:'export',entityId:s.workspaceId,action:'exportar',before:null,after:null,fields:[],reason:changeReason,operationId:command.id,source:auditSource});break;}
  default:fail('Operación no reconocida.',400);
  }
  try{validateWorkGraph(d.tasks);}catch(error){fail((error as Error).message);}
@@ -638,14 +639,14 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   for(const [k,v] of Object.entries(row)){if(/url$/i.test(k)&&v)safeUrl(v as string);}
   for(const link of [...(row.links??[]),...(row.documents??[])])safeUrl(typeof link==='string'?link:link.url);
   const comparable=(r:Row)=>JSON.stringify({...r,version:undefined,updatedAt:undefined,updatedBy:undefined});
-  if(!prev||comparable(prev)!==comparable(row)){row.version=prev?prev.version+1:1;row.updatedAt=at;row.updatedBy=actorId;const keys=[...new Set([...Object.keys(prev??{}),...Object.keys(row)])].filter(k=>JSON.stringify(prev?.[k])!==JSON.stringify(row[k]));s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:c,entityId:row.id,action:row.deletedAt&&!prev?.deletedAt?'eliminar':prev?.deletedAt&&!row.deletedAt?'restaurar':prev?'modificar':'crear',before:prev?structuredClone(prev):null,after:structuredClone(row),fields:keys,reason:changeReason||a.note||'',operationId:command.id,source:execution?.jobId?'proceso automático':'interfaz'});}
+  if(!prev||comparable(prev)!==comparable(row)){row.version=prev?prev.version+1:1;row.updatedAt=at;row.updatedBy=actorId;const keys=[...new Set([...Object.keys(prev??{}),...Object.keys(row)])].filter(k=>JSON.stringify(prev?.[k])!==JSON.stringify(row[k]));s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:c,entityId:row.id,action:row.deletedAt&&!prev?.deletedAt?'eliminar':prev?.deletedAt&&!row.deletedAt?'restaurar':prev?'modificar':'crear',before:prev?structuredClone(prev):null,after:structuredClone(row),fields:keys,reason:changeReason||a.note||'',operationId:command.id,source:auditSource});}
  }}
  s.revision=input.revision+1;s.receipts[command.id]={hash,result,actorId};return {state:s,result};
 }
 export function safeUrl(value:string){try{const u=new URL(value);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)fail('Usá un enlace HTTP o HTTPS sin credenciales.');}catch(e){if(e instanceof DomainError)throw e;fail('Ingresá una URL válida con https://.');}}
 export function occurrenceDates(r:Row,start:string,end:string){const dates:string[]=[];for(let date=start;date<=end;date=addDays(date,1)){if(date<r.startsOn||r.endsOn&&date>r.endsOn)continue;const dt=new Date(date+'T12:00Z');if(r.frequency==='Semanal'){if(dt.getUTCDay()===Number(r.weekday))dates.push(date);}else{const last=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).getUTCDate();if(dt.getUTCDate()===Math.min(Number(r.monthday),last))dates.push(date);}}return dates;}
 export function publicState(s:State,actorId:string){
- const output=structuredClone(s);s=output;for(const c of collections)output.data[c]??=[];
+ const output=withoutAssistantPrivateData(s);s=output;for(const c of collections)output.data[c]??=[];
  const actor=output.data.members.find(m=>m.id===actorId&&m.active)??fail('Acceso desactivado.',403),issues=issueVisibility(s,actorId);
  output.data.areas=output.data.areas.map(ar=>effectiveArea(s,ar,dateInBA()));output.data.projects=referencedProjects({...s,data:output.data});delete output.externalProjects;output.receipts={};delete output.ledger;
  output.trash=trashSummaries(s,actorId);for(const c of collections)output.data[c]=output.data[c].filter(r=>!r.deletedAt&&issues.visible(c,r.id,r));

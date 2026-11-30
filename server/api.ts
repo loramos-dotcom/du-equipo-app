@@ -5,6 +5,7 @@ import {seed} from '../shared/seed.ts';
 import {csv,dateInBA,weekStart,addDays,normalize} from '../shared/model.ts';
 import {workExportRows} from '../shared/work.ts';
 import {personalNotesKey,personalNotesLimit} from '../shared/personal-notes.ts';
+import {isAssistantPrivateKey,withoutAssistantPrivateData} from '../shared/assistant.ts';
 import type {PersonalNote} from '../shared/personal-notes.ts';
 import type {State,Command,Collection,Row} from '../shared/model.ts';
 import {authorizedMember} from '../shared/team.ts';
@@ -97,8 +98,8 @@ export async function api(request:Request,store:Store,key:string,access:Access={
    const authorized=publicState(context(state),actorId);if(!full&&!authorized.data[entity])throw new DomainError('Entidad inválida.',400);
    const c:Command={id:crypto.randomUUID(),kind:'export',data:{full:full||auditOnly}};const {state:next}=execute(context(state),actorId,c);if(!await store.save(key,state.revision,next))throw new DomainError('Actualización simultánea. Reintentá la exportación.',409);
    let rows=authorized.data[entity]??[];const ids=url.searchParams.get('ids');if(ids!==null){const selected=new Set(ids.split(',').filter(Boolean));rows=rows.filter(r=>selected.has(r.id));}
-   const exportData={...state.data,preferences:(state.data.preferences??[]).filter(pref=>pref.key!==personalNotesKey)};
-   const payload=auditOnly?JSON.stringify(next.audit,null,2):full?JSON.stringify({schemaVersion:state.schemaVersion,generatedAt:new Date().toISOString(),workspaceId:state.workspaceId,settings:state.settings,manifest:Object.fromEntries(Object.entries(exportData).map(([k,v])=>[k,v.length])),data:exportData,audit:next.audit,snapshots:state.snapshots},null,2):csv(entity==='tasks'?workExportRows(rows,authorized.data.tasks):rows);
+   const exportData=withoutAssistantPrivateData({...state.data,preferences:(state.data.preferences??[]).filter(pref=>pref.key!==personalNotesKey&&!isAssistantPrivateKey(pref.key))});
+   const payload=auditOnly?JSON.stringify(withoutAssistantPrivateData(next.audit),null,2):full?JSON.stringify({schemaVersion:state.schemaVersion,generatedAt:new Date().toISOString(),workspaceId:state.workspaceId,settings:state.settings,manifest:Object.fromEntries(Object.entries(exportData).map(([k,v])=>[k,v.length])),data:exportData,audit:withoutAssistantPrivateData(next.audit),snapshots:withoutAssistantPrivateData(state.snapshots)},null,2):csv(entity==='tasks'?workExportRows(rows,authorized.data.tasks):rows);
    return new Response(payload,{headers:{...headers,'content-type':full||auditOnly?'application/json;charset=utf-8':'text/csv;charset=utf-8','content-disposition':`attachment; filename="du-equipo-${auditOnly?'historial':full?'respaldo':entity}-${dateInBA()}.${full||auditOnly?'json':'csv'}"`}});
   }
   return json({error:'Ruta no encontrada.'},404);

@@ -10,6 +10,8 @@ import type {TeamConfig} from './auth.ts';
 import {authorizedMember} from '../shared/team.ts';
 import {DomainError} from '../shared/domain.ts';
 import {managementRequest,managementAuth,managementProjectCatalog} from './management.ts';
+import {assistantRequest} from './assistant.ts';
+import {assistantRuntime} from './openai-assistant.ts';
 
 const json=(error:string,status:number)=>Response.json({error},{status});
 const redirect=(path:string)=>new Response(null,{status:303,headers:{location:path}});
@@ -57,8 +59,8 @@ export async function teamRequest(request:Request,config:TeamConfig,store:Store,
   if(identity){
    const access=store.loadAccess?await store.loadAccess(config.workspaceId):await store.load(config.workspaceId);if(!access)throw new DomainError('El espacio todavía no está habilitado.',503);authorizedMember(access,identity);
    let catalog:Awaited<ReturnType<typeof managementProjectCatalog>>|undefined;
-   if(['/api/state','/api/command','/api/command-status','/api/export'].includes(url.pathname)&&(request.headers.get('cookie')??'').includes('du-gestion'))try{catalog=await managementProjectCatalog(request,config,identity);}catch{/* Shared references fail closed; independent DU work remains available. */}
-   response=await api(request,store,config.workspaceId,{mode:'team',identity,membership:access,externalProjects:catalog?.rows});
+   if((['/api/state','/api/command','/api/command-status','/api/export'].includes(url.pathname)||url.pathname.startsWith('/api/assistant'))&&(request.headers.get('cookie')??'').includes('du-gestion'))try{catalog=await managementProjectCatalog(request,config,identity);}catch{/* Shared references fail closed; independent DU work remains available. */}
+   response=url.pathname.startsWith('/api/assistant')?await assistantRequest(request,store,config.workspaceId,identity,assistantRuntime(process.env),catalog?.rows):await api(request,store,config.workspaceId,{mode:'team',identity,membership:access,externalProjects:catalog?.rows});
    if(catalog)response=catalog.finish(response);
   }else response=json('Ingresá con tu cuenta institucional de Google.',401);
  }catch(e){

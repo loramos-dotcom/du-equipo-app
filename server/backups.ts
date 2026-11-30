@@ -2,13 +2,14 @@ import {createCipheriv,createDecipheriv,createHash,publicEncrypt,privateDecrypt,
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {collections,dateInBA} from '../shared/model.ts';
 import type {State} from '../shared/model.ts';
+import {withoutAssistantPrivateData} from '../shared/assistant.ts';
 
 export type BackupEnvelope={format:'du-equipo-backup';version:1;keyId:string;encryptedKey:string;iv:string;tag:string;ciphertext:string};
 const aad=(keyId:string)=>Buffer.from('du-equipo-backup:1:'+keyId);
 export function encryptBackup(state:State,publicKey:string,keyId:string,now=new Date()):Buffer{
  // Auth provider sessions, server environment and private backup credentials are deliberately outside State.
- const {externalProjects,trash,...business}=state;
- const payload=Buffer.from(JSON.stringify({format:'du-equipo-state',version:1,generatedAt:now.toISOString(),manifest:Object.fromEntries(collections.map(c=>[c,state.data[c]?.length??0])),state:business}));
+ const {externalProjects,trash,...business}=withoutAssistantPrivateData(state);
+ const payload=Buffer.from(JSON.stringify({format:'du-equipo-state',version:1,generatedAt:now.toISOString(),manifest:Object.fromEntries(collections.map(c=>[c,business.data[c]?.length??0])),state:business}));
  const key=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);cipher.setAAD(aad(keyId));
  const ciphertext=Buffer.concat([cipher.update(gzipSync(payload)),cipher.final()]);
  const envelope:BackupEnvelope={format:'du-equipo-backup',version:1,keyId,encryptedKey:publicEncrypt({key:publicKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},key).toString('base64'),iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')};key.fill(0);
