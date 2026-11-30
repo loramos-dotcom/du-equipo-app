@@ -63,6 +63,10 @@ test('Editar una tarea guarda el texto y el vencimiento sin pedir motivo y conse
  const saved=next.data.tasks.find(row=>row.id===task.id)!;
  assert.equal(saved.description,'Información revisada');assert.equal(saved.dueDate,'2026-10-30');
  assert.ok(next.audit.some(event=>event.entityId===task.id&&event.actorId==='persona05'&&event.at===now.toISOString()&&event.reason===''));
+ const paused=structuredClone(next);paused.data.projects.find(project=>project.id===saved.projectId)!.status='Pausado';
+ assert.throws(()=>cmd(paused,'persona05','update',{title:'Editar proyecto pausado'},task.id,'tasks'),/proyecto está pausado/);
+ const edited=cmd(paused,'persona01','update',{title:'Editar proyecto pausado'},task.id,'tasks').state;
+ assert.equal(edited.data.tasks.find(row=>row.id===task.id)?.title,'Editar proyecto pausado');
 });
 test('CA54: member read model excludes authorization audit and other notifications',()=>{let s=cmd(make(),'persona01','update',{functionTitle:'Función nueva',reason:'Cambio documentado'},'persona05','members').state;s=cmd(s,'persona01','generate_notifications').state;const visible=publicState(s,'persona05');assert.ok(visible.audit.every(e=>e.entity!=='members'));assert.ok(visible.data.notifications.every(n=>n.ownerId==='persona05'));assert.equal(Object.keys(visible.receipts).length,0);});
 test('CA55: author name snapshot survives profile change',()=>{let s=cmd(make(),'persona05','update',{title:'Conciliación actualizada'},'t1','tasks').state;const event=s.audit[0];s=cmd(s,'persona01','update',{name:'Nombre visible actualizado',reason:'Corrección de nombre'},'persona05','members').state;assert.equal(s.audit.find(e=>e.id===event.id)!.actorName,'Persona 05');});
