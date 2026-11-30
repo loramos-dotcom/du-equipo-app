@@ -175,7 +175,7 @@ try{
   assert.equal(state.data.tasks.at(-1).ownerId,'persona06');
   assert.deepEqual(state.data.projects.find(row=>row.id===project.id),project);
  });
- await check('El formato de la descripción se guarda al editar y se ve al volver a abrir la tarea',async()=>{
+ await check('El formato se ve mientras se edita la descripción y queda guardado',async()=>{
   const title='Preparar material de revisión';
   const heading='Revisar criterios',steps='Primer paso\nSegundo paso';
   const plain=heading+'\n\n'+steps;
@@ -187,24 +187,56 @@ try{
   assert.equal(await body.innerText(),plain);
 
   await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();
-  assert.equal(await description.inputValue(),plain);
-  await description.evaluate((element,length)=>element.setSelectionRange(0,length),heading.length);
+  const editorLines=()=>description.evaluate(element=>Array.from(element.children,child=>child.textContent).join('\n'));
+  assert.equal(await editorLines(),plain);
+  await description.evaluate(element=>{
+   element.focus();
+   const selection=window.getSelection(),range=document.createRange();
+   range.selectNodeContents(element.firstElementChild);
+   selection.removeAllRanges();selection.addRange(range);
+  });
   await form().getByRole('button',{name:'Negrita',exact:true}).click();
-  const formattedHeading='**'+heading+'**\n\n';
-  assert.equal(await description.inputValue(),formattedHeading+steps);
-  await description.evaluate(element=>new Promise(resolve=>element.ownerDocument.defaultView.requestAnimationFrame(()=>resolve())));
-  await description.evaluate((element,start)=>element.setSelectionRange(start,element.value.length),formattedHeading.length);
+  assert.equal(await description.locator('b,strong').innerText(),heading);
+  await description.press('Control+i');
+  assert.equal(await description.locator('i,em').innerText(),heading);
+  assert.equal(await editorLines(),plain);
+  await description.evaluate(element=>{
+   const selection=window.getSelection(),range=document.createRange();
+   range.setStart(element.children[2],0);range.setEnd(element.lastElementChild,element.lastElementChild.childNodes.length);
+   selection.removeAllRanges();selection.addRange(range);
+  });
   await form().getByRole('button',{name:'Lista con viñetas',exact:true}).click();
-  const formatted=formattedHeading+'• Primer paso\n• Segundo paso';
-  assert.equal(await description.inputValue(),formatted);
+  assert.deepEqual(await description.locator('ul li').allTextContents(),['Primer paso','Segundo paso']);
   await form().getByLabel('Motivo del cambio',{exact:true}).fill('Organizar las instrucciones de la tarea');
   await form().getByRole('button',{name:'Guardar cambios',exact:true}).click();
   await form().waitFor({state:'hidden'});
-  assert.equal(state.data.tasks.find(task=>task.title===title).description,formatted);
+  const saved=state.data.tasks.find(task=>task.title===title);
+  assert.equal(saved.description,heading+'\n\n• Primer paso\n• Segundo paso');
+  assert.deepEqual(saved.descriptionFormatting,[{start:0,end:heading.length,marks:['bold','italic']}]);
   await page.reload();
   await showTask(title);
   assert.equal(await body.locator('strong').innerText(),heading);
+  assert.equal(await body.locator('em').innerText(),heading);
   assert.deepEqual(await body.locator('.rich-text-bullet').allTextContents(),['•Primer paso','•Segundo paso']);
+  await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();
+  assert.equal(await description.locator('strong').innerText(),heading);
+  assert.equal(await description.locator('em').innerText(),heading);
+  await form().getByRole('button',{name:'Cancelar',exact:true}).click();
+ });
+ await check('La edición muestra el formato guardado con el editor anterior',async()=>{
+  const title='Tarea con formato anterior';
+  const saved='****Punto de partida****\n\n• Revisar documentación';
+  fixtureTask(title,{description:saved});
+  identity={id:'verified-persona05',email:emails.persona05,provider:'google',verified:true};
+  await page.reload();
+  await showTask(title);
+  await detail().getByRole('button',{name:'Editar ficha',exact:true}).click();
+  const description=form().getByRole('textbox',{name:'Descripción',exact:true});
+  assert.equal(await description.locator('strong').innerText(),'Punto de partida');
+  assert.equal(await description.locator('ul li').innerText(),'Revisar documentación');
+  assert.doesNotMatch(await description.innerText(),/\*/);
+  await form().getByRole('button',{name:'Cancelar',exact:true}).click();
+  assert.equal(state.data.tasks.find(task=>task.title===title).description,saved);
  });
  assert.deepEqual(errors,[]);
 }catch(error){await page.screenshot({path:'test-results/task-form-options-failure.png',fullPage:true});console.error(error.stack);process.exitCode=1;}

@@ -9,6 +9,8 @@ import {defaultProjectPriority,projectPriorities} from './project-priority.ts';
 import type {TeamEvent}from'./calendar.ts';
 import {validateWorkGraph,workClosureProblems,workBlockers,workSnapshotRows,taskDescription,retiredWorkFields} from './work.ts';
 import {cleanView} from './saved-views.ts';
+import {validDescriptionFormatting} from './description-formatting.ts';
+import type {DescriptionRun} from './description-formatting.ts';
 import {issueVisibility} from './issue-access.ts';
 import {withoutPrivateIdentityFields} from './identity-privacy.ts';
 import {mayPrioritize} from './project-portfolios.ts';
@@ -28,7 +30,7 @@ const pick=(o:Record<string,any>,keys:string[])=>Object.fromEntries(keys.filter(
 const sameIds=(left:string[],right:string[])=>new Set(left).size===new Set(right).size&&left.every(id=>right.includes(id));
 const fields:Partial<Record<Collection,string[]>>={
  projects:['manualMemberIds','manualAreaIds','title','description','outcome','kind','scope','leadId','members','intervention','areaId','areaIds','policyId','startDate','targetDate','nextStep','nextDate','nextMilestoneId','tags','documents','priority'],
- tasks:['executionType','executionAreaId','referenceUrl','assignmentMode','areaId','areaIds','panelPriority','title','description','dependsOnIds','ownerId','collaborators','projectId','milestoneId','dueDate','priority','requiresValidation','validatorId','requiresEvidence','origin','originDetail','links','tags'],
+ tasks:['executionType','executionAreaId','referenceUrl','assignmentMode','areaId','areaIds','panelPriority','title','description','descriptionFormatting','dependsOnIds','ownerId','collaborators','projectId','milestoneId','dueDate','priority','requiresValidation','validatorId','requiresEvidence','origin','originDetail','links','tags'],
  milestones:['title','description','criteria','projectId','ownerType','ownerId','areaId','contact','dueDate'],
  issues:['title','type','taskId','projectId','ownerId','dependency','impact','probability','mitigation','nextAction','followUpDate'],
  meetings:['title','date','weekId','planningWeekId','attendees','durations','minutes','presentIds','excusedIds','selectedUpdateIds','selectedCommitmentIds','advanceMinutes','decisionMinutes','teamMinutes','planningMinutes'],
@@ -284,7 +286,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
    if(r&&!taskEditor(r))fail('No podés modificar esta tarea.',403);
    if(r&&'ownerId'in a&&a.ownerId!==r.ownerId)fail('Usá Reasignar para revisar el impacto en compromisos.');
    if(!r&&!coord){if(a.projectId){const p=get('projects',a.projectId);if(p.archived)fail('Restaurá el proyecto antes de crear tareas.');if((a.ownerId??actorId)!==actorId&&!lead(p))fail('Asigná la nueva tarea a tu nombre.',403);}else if(a.ownerId&&a.ownerId!==actorId)fail('La tarea independiente se asigna inicialmente a vos.',403);}
-   if(r&&['dueDate','projectId','milestoneId','description','dependsOnIds','executionType','executionAreaId'].some(k=>k in a&&JSON.stringify(k==='dependsOnIds'?a[k]??[]:a[k]||null)!==JSON.stringify(k==='dependsOnIds'?r[k]??[]:r[k]||null)))reason();
+   if(r&&['dueDate','projectId','milestoneId','description','descriptionFormatting','dependsOnIds','executionType','executionAreaId'].some(k=>k in a&&JSON.stringify(k==='dependsOnIds'?a[k]??[]:a[k]||null)!==JSON.stringify(k==='dependsOnIds'?r[k]??[]:r[k]||null)))reason();
    if(r?.status==='Para validar'&&(['requiresValidation','validatorId','requiresEvidence'].some(k=>k in a&&a[k]!==r[k])||'executionType' in a&&(a.executionType??'unspecified')!==(r.executionType??'unspecified')||'executionAreaId' in a&&(a.executionAreaId||null)!==(r.executionAreaId||null)))fail('Devolvé la tarea a En curso antes de cambiar su validación o quién la ejecuta.');
   }
   if(c==='milestones'){const p=get('projects',a.projectId??r?.projectId);if(!lead(p)||r&&!lead(get('projects',r.projectId)))fail('Solo el referente puede modificar hitos.',403);if(r&&a.projectId&&a.projectId!==r.projectId){reason();if(d.tasks.some(t=>t.milestoneId===r.id)||d.projects.some(p=>p.nextMilestoneId===r.id))fail('Desvinculá las tareas y el próximo paso antes de mover el hito.');}if(r&&a.dueDate!==undefined&&a.dueDate!==r.dueDate)reason();}
@@ -331,6 +333,10 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
    required(row.title,'Título');row.ownerId=row.ownerId??actorId;row.status=row.status??'Pendiente';row.priority=row.priority??'Media';row.collaborators=[...new Set(row.collaborators??[])];row.requiresValidation=!!row.requiresValidation;row.requiresEvidence=!!row.requiresEvidence;row.originalDueDate=row.originalDueDate??row.dueDate??null;row.code=row.code??nextTaskCode();taskRefs(row);if(!r)notify(row.ownerId,'Asignación','tasks',row.id,`Se te asignó: ${row.title}`);
    if(a.workType&&a.workType!=='task'||retiredWorkFields.slice(1).some(key=>a[key]!==undefined))fail('Esta opción ya no está disponible. Usá una tarea y su descripción. Recargá la app para continuar.');
    if(r&&a.description===undefined)row.description=taskDescription(r);
+   if(a.descriptionFormatting!==undefined){
+    if(typeof row.description!=='string'||!validDescriptionFormatting(a.descriptionFormatting,row.description.length))fail('El formato de la descripción no es válido.');
+    row.descriptionFormatting=a.descriptionFormatting.map(({start,end,marks}:DescriptionRun)=>({start,end,marks}));
+   }else if(original&&a.description!==undefined&&a.description!==taskDescription(original))delete row.descriptionFormatting;
    for(const key of retiredWorkFields)delete row[key];
    row.parentTaskId=null;row.dependsOnIds=[...new Set(row.dependsOnIds??[])];
    delete row.deletedParentTitle;

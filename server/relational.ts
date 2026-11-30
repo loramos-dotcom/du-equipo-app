@@ -23,5 +23,6 @@ export function stateDelta(before:State,after:State,actorId?:string){
 export type ReadOptions={history?:boolean;receiptIds?:string[]};
 
 export function isTaskContentCommand(command:any):command is Command{
- return !!command&&typeof command==='object'&&typeof command.id==='string'&&command.id.length>0&&command.id.length<=100&&command.kind==='update'&&command.entity==='tasks'&&typeof command.entityId==='string'&&Number.isSafeInteger(command.expectedVersion)&&command.expectedVersion>0&&!!command.data&&typeof command.data==='object'&&!Array.isArray(command.data)&&Object.keys(command.data).length>0&&Object.keys(command.data).every(key=>['title','description','reason'].includes(key)&&typeof command.data[key]==='string');
+ // Description edits use the domain command so text and its formatting stay in sync.
+ return !!command&&typeof command==='object'&&typeof command.id==='string'&&command.id.length>0&&command.id.length<=100&&command.kind==='update'&&command.entity==='tasks'&&typeof command.entityId==='string'&&Number.isSafeInteger(command.expectedVersion)&&command.expectedVersion>0&&!!command.data&&typeof command.data==='object'&&!Array.isArray(command.data)&&Object.keys(command.data).length>0&&Object.keys(command.data).every(key=>['title','reason'].includes(key)&&typeof command.data[key]==='string');
 }

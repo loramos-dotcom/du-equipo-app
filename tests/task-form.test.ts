@@ -5,6 +5,8 @@ import {seed} from '../shared/seed.ts';
 import {taskAreaMembers,taskAreaIds} from '../shared/task-assignment.ts';
 import {panelPriority} from '../shared/task-priority.ts';
 import {isTaskContentCommand} from '../server/relational.ts';
+import {readDescription} from '../shared/description-formatting.ts';
+import {workExportRows} from '../shared/work.ts';
 import type {State} from '../shared/model.ts';
 
 const now=new Date('2026-10-21T15:00:00Z');
@@ -15,6 +17,26 @@ function create(state:State,data:Record<string,any>,actor='persona05'){
 function update(state:State,id:string,data:Record<string,any>,actor='persona05'){
  return execute(state,actor,{id:crypto.randomUUID(),kind:'update',entity:'tasks',entityId:id,expectedVersion:state.data.tasks.find(row=>row.id===id)!.version,data},now).state;
 }
+test('La descripción guarda el texto y el formato juntos y acepta descripciones anteriores',()=>{
+ const description='Preparar el material';
+ const descriptionFormatting=[{start:0,end:8,marks:['bold','italic']}];
+ const {row,state}=create(seed(now),{description,descriptionFormatting});
+ assert.deepEqual(readDescription(row.description,row.descriptionFormatting),{text:description,formatting:descriptionFormatting});
+ assert.equal(workExportRows([row])[0].description,description);
+ assert.equal(workExportRows([row])[0].descriptionFormatting,undefined);
+ assert.throws(()=>update(state,row.id,{descriptionFormatting:[{start:0,end:30,marks:['bold']}],reason:'Cambiar formato'}),/formato/);
+ assert.throws(()=>update(state,row.id,{descriptionFormatting:[{start:0,end:3,marks:['bold','script']}],reason:'Cambiar formato'}),/formato/);
+ const versioned={id:'format-test',kind:'update',entity:'tasks',entityId:row.id,expectedVersion:row.version};
+ assert.equal(isTaskContentCommand({...versioned,data:{description:'Texto distinto'}}),false);
+ const next=update(state,row.id,{description:'Texto distinto',reason:'Cambiar texto'});
+ assert.equal(next.data.tasks.find(task=>task.id===row.id)!.descriptionFormatting,undefined);
+ assert.deepEqual(readDescription('****Encabezado****',undefined),{
+  text:'Encabezado',formatting:[{start:0,end:10,marks:['bold']}]
+ });
+ assert.deepEqual(readDescription('*****Encabezado*** **',undefined),{
+  text:'Encabezado',formatting:[{start:0,end:10,marks:['bold','italic']}]
+ });
+});
 test('El enlace es opcional, persiste, se puede quitar y sólo admite HTTP/HTTPS sin credenciales',()=>{
  const noLink=create(seed(now),{});assert.equal(noLink.row.referenceUrl,undefined);
  const linked=create(noLink.state,{referenceUrl:' https://example.edu/reporte?q=datos#avance '});assert.equal(linked.row.referenceUrl,'https://example.edu/reporte?q=datos#avance');
