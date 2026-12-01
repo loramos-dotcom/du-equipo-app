@@ -13,7 +13,7 @@ import type {VerifiedIdentity,MembershipState} from '../shared/team.ts';
 export type HistoryParams={offset:number;limit:number;actor?:string;entity?:string;entityId?:string;from?:string;to?:string;q?:string;restricted?:boolean;viewerId?:string};
 export interface Store {updateTaskContent?(key:string,actorId:string,identityId:string,command:Command,externalProjects:Row[]):Promise<{revision:number;row:Row;result:any}|null>;records?(key:string,entity:string,filters:Record<string,any>,today:string,offset:number,limit:number):Promise<{rows:Row[];total:number}>;history?(key:string,params:HistoryParams):Promise<{rows:any[];total:number}>;load(key:string,options?:{history?:boolean;receiptIds?:string[]}):Promise<State|null>;loadAccess?(key:string):Promise<MembershipState|null>;create(key:string,state:State):Promise<void>;save(key:string,revision:number,state:State,actorId?:string):Promise<boolean>}
 const headers={'content-type':'application/json;charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'same-origin'};
-const json=(data:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{...headers,...extra}});
+const json=(data:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(withoutAssistantPrivateData(data)),{status,headers:{...headers,...extra}});
 export type Access={mode:'team';identity:VerifiedIdentity;externalProjects?:Row[];membership?:MembershipState}|{mode:'demo'};
 export async function api(request:Request,store:Store,key:string,access:Access={mode:'demo'}){
  const url=new URL(request.url),path=url.pathname;const requestId=crypto.randomUUID();

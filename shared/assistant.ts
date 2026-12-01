@@ -1,17 +1,11 @@
 import type {Collection} from './model.ts';
+import {assistantPrivateKey,assistantBudgetKey,withoutPrivatePreferenceData} from './private-preferences.ts';
 
 // These preferences are server-only, including in normal state/export responses.
-export const assistantPrivateKey='assistantPrivate';
-export const assistantBudgetKey='assistantBudget';
+export {assistantPrivateKey,assistantBudgetKey};
 export const isAssistantPrivateKey=(key:unknown)=>key===assistantPrivateKey||key===assistantBudgetKey;
 export function withoutAssistantPrivateData<T>(value:T):T{
- const visit=(item:any):any=>{
-  if(item&&typeof item==='object'&&isAssistantPrivateKey(item.key))return null;
-  if(Array.isArray(item))return item.filter(row=>!(row&&typeof row==='object'&&isAssistantPrivateKey(row.key))&&!(row?.entity==='preferences'&&(isAssistantPrivateKey(row.before?.key)||isAssistantPrivateKey(row.after?.key)))).map(visit);
-  if(item&&typeof item==='object')return Object.fromEntries(Object.entries(item).map(([key,v])=>[key,visit(v)]));
-  return item;
- };
- return visit(value);
+ return withoutPrivatePreferenceData(value);
 }
 export type AssistantStatus={enabled:boolean;audioEnabled:boolean;message:string};
 export type AssistantMessage={id:string;role:'user'|'assistant';text:string;at:string};

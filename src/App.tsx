@@ -26,6 +26,7 @@ import PanelTasks from './PanelTasks';
 import ProjectTaskGroups from './ProjectTaskGroups';
 import AssistantPanel from './AssistantPanel';
 import AssistantLauncher from './AssistantLauncher';
+import SecretSanta from './SecretSanta';
 import PanelTaskRow from './PanelTaskRow';
 import TeamPeople from './TeamPeople';
 import MeetingWorkspace from './MeetingWorkspace';
@@ -388,6 +389,7 @@ export default function App(){
   {mode==='demo'&&<div className="demo-banner"><span className="demo-indicator"/><strong>Entorno de prueba</strong><span>Datos de ejemplo · Perfil simulado · Acceso institucional pendiente</span><span className="demo-private"><ShieldCheck size={12}/> Espacio privado</span></div>}
   {loadError&&<div className="connection-error" role="alert">No pudimos actualizar los datos. Última lectura: {new Date(loadedAt).toLocaleTimeString('es-AR')}. <button onClick={()=>load()}>Reintentar</button></div>}
   <main id="main-content" className="main-content">
+  <SecretSanta key={'secret-santa:'+s.workspaceId+':'+actorId} actorId={actorId} enabled={mode==='team'&&!presentation} visible={page==='Inicio'} onUnauthorized={()=>{clearPrivateData();setAccessStatus('signedout');}}/>
   <WorkspacePanel key={s.workspaceId+':'+actorId} visible={page==='Inicio'} state={s} actorId={actorId} today={today} agenda={sharedAgenda} onCalendar={()=>{navigate('Mi semana');setWeekSection('calendar');}} onWeekly={id=>{navigate('Reunión semanal');setMeetingId(id);}} onCreate={()=>edit('tasks')} onCreateProject={()=>edit('projects')} onIssues={()=>navigate('Incidencias')} onProjects={()=>navigate('Proyectos')}>{page==='Inicio'?panelWork():null}</WorkspacePanel>
 
   {(page==='Gestión'||page==='Proyectos'&&projectSource==='gestion')&&<Suspense fallback={<div className="empty" role="status">Abriendo proyectos compartidos…</div>}><Management duPortfolio={duPortfolio} key={page+managementProjectId+managementOpenRevision} expectedEmail={actor.email} initialArea={page==='Gestión'?'dashboard':'all_projects'} projectId={managementProjectId} onDuTracking={async id=>{await load(false,true);open('projects','gestion:'+id);}}/></Suspense>}

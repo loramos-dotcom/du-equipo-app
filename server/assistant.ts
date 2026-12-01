@@ -5,7 +5,8 @@ import {authorizedMember} from '../shared/team.ts';
 import type {VerifiedIdentity} from '../shared/team.ts';
 import {DomainError,execute} from '../shared/domain.ts';
 import {issueVisibility} from '../shared/issue-access.ts';
-import {assistantPrivateKey,assistantBudgetKey,isAssistantPrivateKey} from '../shared/assistant.ts';
+import {assistantPrivateKey,assistantBudgetKey} from '../shared/assistant.ts';
+import {isPrivatePreferenceKey} from '../shared/private-preferences.ts';
 import type {AssistantSession,AssistantMessage,AssistantOperation,AssistantPreview,AssistantReference} from '../shared/assistant.ts';
 import {assistantToolDefinitions,runAssistantTool,assistantReferences,assistantContextReferences} from './assistant-tools.ts';
 import type {AssistantRecordRef} from './assistant-tools.ts';
@@ -36,7 +37,7 @@ function preference(state:State,ownerId:string,key:string,definition:unknown){
 function trimSession(s:PrivateSession){s.messages=s.messages.slice(-20);s.operations=s.operations.slice(-100);s.requestIds=s.requestIds.slice(-100);s.refs=Object.fromEntries(Object.entries(s.refs).slice(-100));}
 function view(s:PrivateSession):AssistantSession{return {messages:s.messages,operations:s.operations,pending:s.pending?.preview??null};}
 async function fingerprint(state:State){
- const data={...state.data,preferences:state.data.preferences.filter(row=>!isAssistantPrivateKey(row.key))};
+ const data={...state.data,preferences:state.data.preferences.filter(row=>!isPrivatePreferenceKey(row.key))};
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({data,settings:state.settings,externalProjects:state.externalProjects??[]})));
  return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 }

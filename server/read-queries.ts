@@ -5,7 +5,7 @@ import{DomainError,publicState}from'../shared/domain.ts';
 import{withoutPrivateIdentityFields}from'../shared/identity-privacy.ts';
 import{withoutAssistantPrivateData}from'../shared/assistant.ts';
 export async function readQuery(request:Request,store:Store,key:string,actor:Row,state?:State){
- const url=new URL(request.url),path=url.pathname;const json=(data:unknown)=>Response.json(data,{headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+ const url=new URL(request.url),path=url.pathname;const json=(data:unknown)=>Response.json(withoutAssistantPrivateData(data),{headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
   if(path==='/api/records'&&request.method==='GET'){
 
    const entity=url.searchParams.get('entity')??'',offset=Number(url.searchParams.get('offset')??0),limit=Number(url.searchParams.get('limit')??50);if(!['tasks','projects','issues'].includes(entity)||!Number.isSafeInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>100)throw new DomainError('Página no válida.',400);

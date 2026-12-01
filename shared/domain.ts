@@ -21,6 +21,7 @@ import {isManagementProject,projectContexts,referencedProjects} from './project-
 import {collections,taskStatuses,outcomes,capacities,deliveryStatuses,addDays,weekStart,weekBounds,dateInBA,normalize} from './model.ts';
 import {personalNotesKey} from './personal-notes.ts';
 import {withoutAssistantPrivateData} from './assistant.ts';
+import {isPrivatePreferenceKey} from './private-preferences.ts';
 import type {State,Row,Collection,Command} from './model.ts';
 import {deletionImpactKey,deletionPlan,mayDelete,partitionDeleted,trashSummaries} from './deletion.ts';
 import type {Deletable,Detachment} from './deletion.ts';
@@ -57,7 +58,7 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
  const purgedTasks=[...s.audit.filter(e=>e.entity==='tasks'&&e.action==='eliminar definitivamente').flatMap(e=>e.before?[e.before]:[]),...(s.ledger?.purgedOccurrences??[])];
  const nextTaskCode=()=>`T${Math.max(s.ledger?.maxTaskCode??100,...[...d.tasks,...deleted.tasks,...purgedTasks].map(t=>/^T\d+$/.test((t as Row).code??'')?Number((t as Row).code.slice(1)):100))+1}`;
  const accessToIssues=issueVisibility(s,actorId);
- const get=(c:Collection,id:string):Row=>{if(!collections.includes(c))fail('La entidad de destino no es válida.',400);const row=d[c].find(x=>x.id===id)??(c==='projects'?externalProjects.find(p=>p.id===id):undefined)??fail(isManagementProject(id)?'No se pudo verificar el proyecto compartido. Actualizá el acceso al Tablero antes de guardar.':'El registro no existe o no está disponible.',isManagementProject(id)?503:404);if(!coord&&!accessToIssues.visible(c,id,row))fail('Solo el responsable puede acceder a esta incidencia; corresponde a otra persona.',403);return row;};
+ const get=(c:Collection,id:string):Row=>{if(!collections.includes(c))fail('La entidad de destino no es válida.',400);const row=d[c].find(x=>x.id===id)??(c==='projects'?externalProjects.find(p=>p.id===id):undefined)??fail(isManagementProject(id)?'No se pudo verificar el proyecto compartido. Actualizá el acceso al Tablero antes de guardar.':'El registro no existe o no está disponible.',isManagementProject(id)?503:404);if(c==='preferences'&&isPrivatePreferenceKey(row.key))fail('Esta operación no está permitida.',403);if(!coord&&!accessToIssues.visible(c,id,row))fail('Solo el responsable puede acceder a esta incidencia; corresponde a otra persona.',403);return row;};
  const activeMember=(id:string)=>{const m=get('members',id);if(!m.active)fail('La persona seleccionada no está activa.');return m;};
  const checkCoord=()=>{if(!coord)fail('Esta acción corresponde a coordinación.',403);};
  const changeReason=typeof a.reason==='string'?a.reason.trim():'';
@@ -641,6 +642,8 @@ export function execute(input:State,actorId:string,command:Command,now=new Date(
   const comparable=(r:Row)=>JSON.stringify({...r,version:undefined,updatedAt:undefined,updatedBy:undefined});
   if(!prev||comparable(prev)!==comparable(row)){row.version=prev?prev.version+1:1;row.updatedAt=at;row.updatedBy=actorId;const keys=[...new Set([...Object.keys(prev??{}),...Object.keys(row)])].filter(k=>JSON.stringify(prev?.[k])!==JSON.stringify(row[k]));s.audit.push({id:crypto.randomUUID(),at,actorId,actorName:actor.name,actorEmail:actor.email??null,entity:c,entityId:row.id,action:row.deletedAt&&!prev?.deletedAt?'eliminar':prev?.deletedAt&&!row.deletedAt?'restaurar':prev?'modificar':'crear',before:prev?structuredClone(prev):null,after:structuredClone(row),fields:keys,reason:changeReason||a.note||'',operationId:command.id,source:auditSource});}
  }}
+ // Only dedicated server APIs may create or change these records; business commands preserve them exactly.
+ if(JSON.stringify(d.preferences.filter(row=>isPrivatePreferenceKey(row.key)))!==JSON.stringify((input.data.preferences??[]).filter(row=>isPrivatePreferenceKey(row.key))))fail('Esta operación no está permitida.',403);
  s.revision=input.revision+1;s.receipts[command.id]={hash,result,actorId};return {state:s,result};
 }
 export function safeUrl(value:string){try{const u=new URL(value);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)fail('Usá un enlace HTTP o HTTPS sin credenciales.');}catch(e){if(e instanceof DomainError)throw e;fail('Ingresá una URL válida con https://.');}}

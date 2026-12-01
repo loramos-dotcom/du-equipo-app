@@ -47,3 +47,19 @@ test('backup link resumes the fixed route after institutional sign-in, without e
  const callback=await teamRequest(new Request(config.origin+'/auth/callback?code=x&next=https://evil.example',{headers:{cookie:'du-backup-next=1'}}),config,f.store,()=>fakeAuth());assert.equal(callback.status,303);assert.equal(callback.headers.get('location'),'/auth/backups/login');assert.match(callback.headers.get('set-cookie')!,/Max-Age=0/);
 });
 test('logout uses POST and clears the session without exposing data',async()=>{const f=fixture(),auth=fakeAuth();assert.equal((await teamRequest(new Request(config.origin+'/auth/logout'),config,f.store,()=>auth)).status,404);const r=await teamRequest(new Request(config.origin+'/auth/logout',{method:'POST',headers:{origin:config.origin}}),config,f.store,()=>auth);assert.equal(r.status,204);assert.equal(auth.loggedOut,true);});
+
+test('secret Santa routing requires the verified account, same origin and its own member id even while disabled',async()=>{
+ const previous=process.env.DU_SECRET_SANTA_ENABLED;process.env.DU_SECRET_SANTA_ENABLED='false';
+ try{
+  const f=fixture(),revision=f.state.revision,ownerId=f.state.data.members[0].id;
+  const request=(path='/api/secret-santa',owner=ownerId,origin=config.origin)=>new Request(config.origin+path,{method:'POST',headers:{origin,'content-type':'application/json','x-du-secret-santa-owner':owner},body:JSON.stringify({action:'mine'})});
+  assert.equal((await teamRequest(request(),config,f.store,()=>fakeAuth(null))).status,401);
+  assert.equal((await teamRequest(request(),config,f.store,()=>fakeAuth({id:'outsider',email:'outsider@bue.edu.ar',provider:'google',verified:true}))).status,403);
+  assert.equal((await teamRequest(request('/api/secret-santa','another-member'),config,f.store,()=>fakeAuth())).status,403);
+  assert.equal((await teamRequest(request('/api/secret-santa',ownerId,'https://other.example'),config,f.store,()=>fakeAuth())).status,403);
+  const allowed=await teamRequest(request(),config,f.store,()=>fakeAuth());assert.equal(allowed.status,204);assert.match(allowed.headers.get('cache-control')!,/no-store/);assert.equal(await allowed.text(),'');
+  assert.equal((await teamRequest(request('/api/secret-santa/all'),config,f.store,()=>fakeAuth())).status,404);
+  assert.equal((await teamRequest(request('/api/secret-santa?owner=another-member'),config,f.store,()=>fakeAuth())).status,404);
+  assert.equal(f.state.revision,revision);assert.equal(f.state.data.preferences.some(row=>row.key==='secretSantaPrivate'),false);
+ }finally{if(previous===undefined)delete process.env.DU_SECRET_SANTA_ENABLED;else process.env.DU_SECRET_SANTA_ENABLED=previous;}
+});
