@@ -46,6 +46,7 @@ async function refresh(){const response=page.waitForResponse(response=>new URL(r
 async function operations(){if(!await page.locator('.meeting-operational').evaluate(element=>element.open))await page.locator('.meeting-operational>summary').click();}
 async function save(label='Guardar cambios'){await form().getByRole('button',{name:label,exact:true}).click();await form().waitFor({state:'hidden'});}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Reuni%C3%B3n%20semanal');await selector().waitFor();
  await check('Una reunión antigua no controla la vista inicial y consultar no crea otra reunión',async()=>{
   await periods(previous,current);assert.equal(await selector().locator('strong').textContent(),rangeLabel(weekStart(displayToday)));assert.equal(commands.length,0);assert.equal(state.data.meetings.length,1);assert.deepEqual(state.data.meetings[0],historical);

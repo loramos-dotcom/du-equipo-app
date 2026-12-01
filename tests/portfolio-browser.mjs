@@ -72,6 +72,7 @@ async function filters(){const button=manager().getByRole('button',{name:/^Filtr
 async function more(){await manager().locator('.projects-tools>summary').click();}
 async function reset(){const clear=manager().getByRole('button',{name:'Limpiar filtros',exact:true});if(await clear.count())await clear.click();}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Proyectos');await manager().getByRole('heading',{name:'Proyectos',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  await check('Una lista compacta abre en Mis proyectos y oculta los controles secundarios',async()=>{
   assert.equal(await scope().getByRole('button',{name:'Mis proyectos',exact:true}).getAttribute('aria-pressed'),'true');

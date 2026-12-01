@@ -33,6 +33,7 @@ async function check(name,fn){await fn();passed.push(name);console.log('PASS '+n
 async function create(title){if(await detail().count())await detail().getByRole('button',{name:'Cerrar detalle',exact:true}).click();await page.locator('.page-heading').getByRole('button',{name:'Crear tarea',exact:true}).click();await form().getByLabel('Título de la tarea',{exact:true}).fill(title);}
 async function saveTask(){await form().getByRole('button',{name:'Crear tarea',exact:true}).click();await form().waitFor({state:'hidden'});await detail().waitFor();}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Inicio');await page.waitForLoadState('networkidle');
  await check('Una tarea sin proyecto no se guarda',async()=>{
   await create('Tarea con proyecto obligatorio');const field=form().getByRole('combobox',{name:'Proyecto o línea',exact:true}),before=JSON.stringify(state);

@@ -23,6 +23,7 @@ const confirm=()=>page.getByLabel('Entiendo que no se podrá recuperar y quiero 
 async function submit(){const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/command');await modal().getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();return await response;}
 async function check(name,run){await run();passed.push(name);console.log('PASS '+name);}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Papelera');await page.waitForLoadState('networkidle');
  await check('Papelera permite recuperar o borrar definitivamente solo los registros autorizados y Cancelar no cambia datos',async()=>{
   assert.equal(await page.locator('.followup-card').count(),3);assert.equal(await row('Tarea eliminada de otra persona').count(),0);await row('Tarea para borrar de Papelera').getByRole('button',{name:'Recuperar tarea',exact:true}).waitFor();await row('Tarea para borrar de Papelera').getByRole('button',{name:'Eliminar definitivamente',exact:true}).click();assert.ok((await modal().innerText()).includes('No se podrá recuperar desde la app.'));await modal().getByRole('button',{name:'Cancelar',exact:true}).click();assert.ok(state.data.tasks.some(t=>t.id===taskId&&t.deletedAt));

@@ -26,6 +26,7 @@ async function descriptionText(){return form().getByRole('textbox',{name:'Descri
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 async function open(title){await page.locator('.task-name').filter({hasText:title}).click();await detail().waitFor();}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Inicio');await page.waitForLoadState('networkidle');
  await check('Las tareas anteriores se muestran al mismo nivel sin acciones ni filtros de subtareas',async()=>{
   await page.locator('.task-name').filter({hasText:originalChild.title}).waitFor();assert.equal(await page.getByRole('button',{name:/subtarea/i}).count(),0);

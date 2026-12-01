@@ -41,6 +41,7 @@ async function openTask(){await screen().getByRole('button',{name:'Preparar info
 async function save(label='Guardar seguimiento'){await form().getByRole('button',{name:label,exact:true}).click();await form().waitFor({state:'hidden'});}
 async function block(text){await followup().getByRole('button',{name:'Registrar bloqueo',exact:true}).click();await form().getByLabel('¿Qué está pasando?',{exact:true}).fill(text);await form().getByLabel('Volver a revisar el',{exact:true}).fill(today);await save();}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Incidencias');await screen().getByRole('heading',{name:'Bloqueos y ayuda',exact:true}).waitFor();await page.waitForLoadState('networkidle');
  await check('La página reúne tareas sin repetir incidencias ni pestañas de pedidos y conserva permisos',async()=>{
   assert.equal(await screen().locator('.followup-task').count(),1);assert.equal(await screen().getByRole('button',{name:'Preparar informe de prueba',exact:true}).count(),1);assert.equal(await screen().getByText('Falta recibir el insumo anterior',{exact:false}).count(),1);

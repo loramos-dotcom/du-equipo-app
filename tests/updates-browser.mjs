@@ -26,6 +26,7 @@ async function actor(id){await close();identity={id:'verified-'+id,email:emails[
 async function check(name,run){await run();passed.push(name);console.log('PASS '+name);}
 let firstId,secondId,taskUpdateId;
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Proyectos');await page.waitForLoadState('networkidle');
  await check('El proyecto permite agregar una novedad desde Resumen y muestra autor, fecha y hora sin cambiar su evaluación',async()=>{
   await openProject();assert.equal(await feed().locator('.update-entry').count(),0);const before=structuredClone(state.data.projects.find(p=>p.id===projectId));firstId=(await add('Recibimos el material del área.\nPróximo paso: revisar el borrador.')).id;assert.equal(await feed().locator('.update-entry').count(),1);assert.equal(await feed().locator('.update-meta strong').innerText(),'Persona 05');assert.ok(await feed().locator('time').getAttribute('datetime'));assert.ok((await feed().innerText()).includes('Próximo paso: revisar el borrador.'));assert.deepEqual(state.data.projects.find(p=>p.id===projectId),before);

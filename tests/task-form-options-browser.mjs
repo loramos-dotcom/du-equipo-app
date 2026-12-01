@@ -28,6 +28,7 @@ async function save(){await form().getByRole('button',{name:'Crear tarea',exact:
 async function selectAreas(names){await form().getByRole('button',{name:'Área',exact:true}).click();for(const name of names)await form().getByRole('group',{name:'Áreas disponibles',exact:true}).getByRole('checkbox',{name,exact:true}).check();await form().getByRole('button',{name:'Listo',exact:true}).click();}
 async function pick(label,query,title){const input=form().getByRole('combobox',{name:label,exact:true});await input.fill(query);await form().getByRole('option',{name:title,exact:true}).click();}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Inicio');await page.waitForLoadState('networkidle');
  await check('Alta simple, sin Hito ni Depende de ni explicaciones; enlace opcional',async()=>{
   await create('Tarea individual sin vínculos');

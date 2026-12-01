@@ -23,6 +23,7 @@ await context.route(origin+'/api/**',async route=>{const r=route.request(),path=
 const followups=()=>page.getByRole('region',{name:'Próximos seguimientos',exact:true});
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Inicio');await page.waitForLoadState('networkidle');
  await check('Seguimientos muestra únicamente reuniones Tablero propias; excluye fechas de proyectos, incidencias y otras reuniones',async()=>{
   await followups().getByRole('button',{name:/Tablero \(Universidad\)/}).waitFor();const meetings=page.getByRole('region',{name:'Próximas reuniones',exact:true});assert.equal(await meetings.locator('.desk-caption').count(),0);const centered=await meetings.locator('.desk-section-heading').evaluate(header=>{const title=header.querySelector('h2').getBoundingClientRect(),box=header.getBoundingClientRect();return Math.abs((title.left+title.width/2)-(box.left+box.width/2))<1&&Math.abs((title.top+title.height/2)-(box.top+box.height/2))<1;});assert.equal(centered,true);assert.equal(await followups().locator('.desk-followup').count(),4);

@@ -40,6 +40,7 @@ async function save(label='Guardar cambios'){await form().getByRole('button',{na
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 async function go(name){await closeDetail();if(await page.getByRole('button',{name:'Abrir navegación',exact:true}).isVisible())await page.getByRole('button',{name:'Abrir navegación',exact:true}).click();await page.locator('.sidebar').getByRole('button',{name,exact:true}).click();await page.waitForLoadState('networkidle');}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Inicio');await page.getByRole('heading',{name:'Mi panel',exact:true}).waitFor();await count(2);
  await check('Los controles compactos preceden una sola lista y el contador corresponde a la selección',async()=>{
   assert.equal(await panel().locator('.panel-task-surface>.task-list').count(),1);assert.deepEqual(await panel().locator('.panel-task-row .task-name').allTextContents(),['Validar cifras de Universidad','Preparar brief de seguimiento']);assert.equal(await panel().getByRole('separator',{name:'Otros pendientes',exact:true}).count(),1);

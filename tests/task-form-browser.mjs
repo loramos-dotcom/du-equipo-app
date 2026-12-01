@@ -24,6 +24,7 @@ await context.route('**/api/**',async route=>{
 });
 async function check(name,run){await run();passed.push(name);console.log('PASS '+name);}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(process.env.DU_TEST_ORIGIN??'http://127.0.0.1:4173/');await page.waitForLoadState('networkidle');
  await check('Integrante crea una tarea con solo título y responsable en un espacio sin proyectos',async()=>{
   assert.equal(state.data.projects.length,0);

@@ -35,6 +35,7 @@ async function taskCount(expected){await page.waitForFunction(count=>document.qu
 async function check(name,run){await run();passed.push(name);console.log('PASS '+name);}
 let newTask,newIssue,firstRequest;
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin);await page.waitForLoadState('networkidle');
  await check('Los filtros explican el vacío y permiten recuperar todas las tareas sin modificar datos',async()=>{
   await go('Tareas');await page.getByLabel('Vencimiento de tareas',{exact:true}).selectOption('soon');assert.equal(await page.getByRole('heading',{name:'Mi panel',exact:true}).count(),1);await page.getByRole('heading',{name:'No hay tareas que coincidan con los filtros',exact:true}).waitFor();assert.ok((await page.locator('.active-filters').innerText()).includes('Vencimientos próximos'));

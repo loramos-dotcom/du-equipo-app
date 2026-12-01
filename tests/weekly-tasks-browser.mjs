@@ -35,6 +35,7 @@ const task=(section,title)=>section.getByRole('article',{name:title,exact:true})
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
 async function settle(){await page.locator('.weekly-task-board[aria-busy="false"]').waitFor();}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Mi%20semana');await upper().waitFor();
  await check('Prioritarias arriba; tareas propias restantes abajo con información compacta',async()=>{
   assert.equal(await upper().getByRole('article').count(),1);assert.equal(await lower().getByRole('article').count(),1);

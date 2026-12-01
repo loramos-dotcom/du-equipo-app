@@ -20,6 +20,7 @@ await context.route('**/api/**',async route=>{const r=route.request(),response=a
 const scopes=()=>page.getByRole('group',{name:'Vista de seguimiento',exact:true});
 async function check(name,run){await run();passed.push(name);console.log('PASS '+name);}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin+'/#Inicio');await page.waitForLoadState('networkidle');
  await check('Inicio excluye pedidos preexistentes Solicitada y Tomada de incidencias ya resueltas o descartadas',async()=>{
   assert.equal(await page.locator('#interventions .intervention').count(),1);assert.ok((await page.locator('#interventions').innerText()).includes('Pedido pendiente de decisión'));assert.ok(!(await page.locator('#interventions').innerText()).includes('antes de'));assert.equal(state.data.interventions.length,4);assert.equal(await page.locator('#nav-issue-count').textContent(),'1 incidencia pendiente');assert.equal(await page.locator('nav').getByRole('button',{name:'Incidencias',exact:true}).getAttribute('aria-describedby'),'nav-issue-count');await page.screenshot({path:'test-results/incidencias-contador-prueba.png'});await page.locator('nav').getByRole('button',{name:'Incidencias',exact:true}).click();

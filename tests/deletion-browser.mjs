@@ -28,6 +28,7 @@ async function remove(entity){const label=entity==='tasks'?'tarea':'proyecto';aw
 async function check(name,run){await run();passed.push(name);console.log('PASS '+name);}
 async function actor(id){identity={id:'verified-'+id,email:emails[id],verified:true,provider:'google'};await page.reload();await page.waitForLoadState('networkidle');}
 try{
+ await context.route('**/api/secret-santa',route=>route.fulfill({status:204,headers:{'cache-control':'no-store'}}));
  await page.goto(origin);await page.waitForLoadState('networkidle');
  await check('Todos los campos de texto carecen de mínimo/máximo y guardan un carácter y textos de 50001 caracteres',async()=>{
   await go('Tareas');await page.locator('.page-heading').getByRole('button',{name:'Crear tarea',exact:true}).click();assert.equal(await modal().locator('[minlength],[maxlength]').count(),0);await page.getByLabel('Título de la tarea',{exact:true}).fill('x');const long='ñ'.repeat(50001);await page.getByLabel('Descripción',{exact:true}).fill(long);const result=await save('Crear tarea');assert.equal(state.data.tasks.find(t=>t.id===result.id).description,long);await close();
