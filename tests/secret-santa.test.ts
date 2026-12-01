@@ -18,6 +18,7 @@ function fixture(count=7){
  return {store,get state(){return state;},get saves(){return saves;},get attempts(){return attempts;},replace(next:State){state=structuredClone(next);},fail(){failing=true;},identity(id='persona01'):VerifiedIdentity{return {id:'google-'+id,email:emails[id],verified:true,provider:'google'};}};
 }
 const request=(action:unknown='mine',owner='persona01',extra:Record<string,unknown>={},path='/api/secret-santa')=>new Request(origin+path,{method:'POST',headers:{origin,'content-type':'application/json','x-du-secret-santa-owner':owner},body:JSON.stringify({action,...extra})});
+const healthRequest=(extra:RequestInit={},suffix='')=>new Request(origin+'/api/secret-santa/health'+suffix,extra);
 const send=(f:ReturnType<typeof fixture>,settings:SecretSantaConfig,owner='persona01',action:unknown='mine',extra:Record<string,unknown>={})=>secretSantaRequest(request(action,owner,extra),f.store,f.state.workspaceId,f.identity(owner),settings);
 const row=(f:ReturnType<typeof fixture>)=>f.state.data.preferences.find(preference=>preference.key===secretSantaPrivateKey)!;
 async function mine(f:ReturnType<typeof fixture>,settings:SecretSantaConfig,owner='persona01'){
@@ -192,6 +193,63 @@ test('replies are private no-store and oversized or malformed bodies never start
  for(const body of ['null','[]','{','{"action":"mine","ownerId":"persona02"}',JSON.stringify({action:'mine',padding:'x'.repeat(2000)})]){
   const g=fixture(),invalid=new Request(origin+'/api/secret-santa',{method:'POST',headers:{origin,'content-type':'application/json','x-du-secret-santa-owner':'persona01'},body});const result=await secretSantaRequest(invalid,g.store,workspace,g.identity(),settings);assert.ok([400,413].includes(result.status));assert.equal(g.saves,0);
  }
+});
+
+test('authenticated health returns only finite readiness metadata without drawing or changing state',async t=>{
+ const f=fixture(),settings=config(),before=structuredClone(f.state),decrypt=t.mock.method(crypto.subtle,'decrypt',()=>{throw Error('Health must never decrypt');});
+ const response=await secretSantaRequest(healthRequest(),f.store,workspace,f.identity(),settings);assert.equal(response.status,200);
+ const result=await response.json();assert.deepEqual(result,{enabled:true,encryptionConfigured:true,encryptionValid:true,storageReadable:true,drawStored:false,rosterValid:true,activeMembers:7,ready:true,code:'READY'});
+ assert.equal(decrypt.mock.callCount(),0);assert.equal(f.saves,0);assert.deepEqual(f.state,before);assert.match(response.headers.get('cache-control')!,/no-store/);
+ const serialized=JSON.stringify(result);for(const member of before.data.members){assert.ok(!serialized.includes(member.name));if(member.email)assert.ok(!serialized.includes(member.email));}assert.ok(!serialized.includes(settings.key));
+});
+
+test('health diagnoses missing or noncanonical keys and an invalid roster without writes or key disclosure',async()=>{
+ const f=fixture(),settings=config(),before=structuredClone(f.state);
+ for(const [key,configured] of [['',false],[settings.key+'\n',true],[' '+settings.key,true]] as const){
+  const response=await secretSantaRequest(healthRequest(),f.store,workspace,f.identity(),{...settings,key});assert.equal(response.status,200);const value=await response.json();
+  assert.equal(value.encryptionConfigured,configured);assert.equal(value.encryptionValid,false);assert.equal(value.ready,false);assert.equal(value.code,configured?'KEY_INVALID':'KEY_MISSING');assert.equal(value.drawStored,false);assert.ok(!JSON.stringify(value).includes(settings.key));
+ }
+ const disabled=await secretSantaRequest(healthRequest(),f.store,workspace,f.identity(),{...settings,enabled:false});assert.equal((await disabled.json()).code,'DISABLED');
+ const next=structuredClone(f.state);next.data.members.filter(member=>member.active).slice(2).forEach(member=>{member.active=false;});f.replace(next);
+ const invalid=await secretSantaRequest(healthRequest(),f.store,workspace,f.identity(),settings),result=await invalid.json();assert.equal(result.activeMembers,2);assert.equal(result.rosterValid,false);assert.equal(result.code,'ROSTER_INVALID');assert.equal(result.ready,false);assert.equal(f.saves,0);
+ f.replace(before);assert.deepEqual(f.state,before);
+});
+
+test('health with an existing encrypted draw never decrypts even tampered ciphertext or revalidates changed names',async t=>{
+ const f=fixture(),settings=config(),first=await mine(f,settings),next=structuredClone(f.state),saved=next.data.preferences.find(preference=>preference.key===secretSantaPrivateKey)!;
+ saved.definition.envelopes[0].ciphertext=flip(saved.definition.envelopes[0].ciphertext);next.data.members.filter(member=>member.active).forEach(member=>{member.name='';});f.replace(next);
+ const before=structuredClone(f.state),saves=f.saves,decrypt=t.mock.method(crypto.subtle,'decrypt',()=>{throw Error('Health must never decrypt');});
+ const response=await secretSantaRequest(healthRequest(),f.store,workspace,f.identity(),settings);assert.equal(response.status,200);const value=await response.json();
+ assert.equal(value.drawStored,true);assert.equal(value.ready,true);assert.equal(Object.hasOwn(value,'rosterValid'),false);assert.equal(decrypt.mock.callCount(),0);assert.equal(f.saves,saves);assert.deepEqual(f.state,before);
+ const serialized=JSON.stringify(value);for(const secret of [first.name,first.drawId,'envelopes','accountHash','ciphertext','recipientId','recipientName',settings.key])assert.ok(!serialized.includes(secret));
+});
+
+test('health enforces verified membership, exact GET route and origin without requiring an owner header',async()=>{
+ const f=fixture(),settings=config(),before=structuredClone(f.state);
+ assert.equal((await secretSantaRequest(healthRequest(),f.store,workspace,null,settings)).status,401);
+ assert.equal((await secretSantaRequest(healthRequest(),f.store,workspace,{...f.identity(),id:'unknown',email:'unknown@bue.edu.ar'},settings)).status,403);
+ assert.equal((await secretSantaRequest(healthRequest({headers:{origin:'https://other.example'}}),f.store,workspace,f.identity(),settings)).status,403);
+ assert.equal((await secretSantaRequest(healthRequest({headers:{origin}}),f.store,workspace,f.identity(),settings)).status,200);
+ assert.equal((await secretSantaRequest(healthRequest({method:'POST'}),f.store,workspace,f.identity(),settings)).status,405);
+ assert.equal((await secretSantaRequest(healthRequest({},'?owner=persona02'),f.store,workspace,f.identity(),settings)).status,404);
+ assert.equal(f.saves,0);assert.deepEqual(f.state,before);
+});
+
+test('health reports an unreadable store safely without exposing configuration to an unverified member',async()=>{
+ const f=fixture(),settings=config(),broken={...f.store,async load(){throw Error('Synthetic private database detail');}};
+ const response=await secretSantaRequest(healthRequest(),broken,workspace,f.identity(),settings);assert.equal(response.status,503);const value=await response.json();
+ assert.equal(value.code,'SS_STORAGE_READ');assert.equal(value.storageReadable,false);assert.equal(Object.hasOwn(value,'encryptionConfigured'),false);assert.ok(!JSON.stringify(value).includes('Synthetic private database detail'));assert.equal(f.saves,0);
+});
+
+test('POST failures report a finite stage code without returning raw persistence errors or assignments',async()=>{
+ const f=fixture(),settings=config();
+ const invalidKey=await send(f,{...settings,key:settings.key+'\n'});assert.equal(invalidKey.status,503);assert.equal((await invalidKey.json()).code,'SS_KEY_VALIDATION');
+ const badRoster=structuredClone(f.state);badRoster.data.members.filter(member=>member.active)[2].name='';f.replace(badRoster);
+ const invalidRoster=await send(f,settings);assert.equal(invalidRoster.status,503);assert.equal((await invalidRoster.json()).code,'SS_ROSTER_VALIDATION');
+ const g=fixture(),broken={...g.store,async save(){throw Error('Synthetic raw database detail');}};
+ const failedWrite=await secretSantaRequest(request(),broken,workspace,g.identity(),settings);assert.equal(failedWrite.status,503);const value=await failedWrite.json();assert.equal(value.code,'SS_DRAW_WRITE');assert.ok(!JSON.stringify(value).includes('Synthetic raw database detail'));assert.equal(g.saves,0);
+ const h=fixture();await mine(h,settings);const next=structuredClone(h.state);next.data.preferences.find(preference=>preference.key===secretSantaPrivateKey)!.definition.envelopes[0].iv='malformed';h.replace(next);
+ const invalidSaved=await send(h,settings);assert.equal(invalidSaved.status,503);assert.equal((await invalidSaved.json()).code,'SS_STORED_DRAW');
 });
 
 test('the actual relational RPC and Supabase store preserve the encrypted definition and reject stale CAS writes',async()=>{

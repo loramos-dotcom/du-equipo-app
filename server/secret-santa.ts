@@ -4,7 +4,7 @@ import {authorizedMember} from '../shared/team.ts';
 import type {VerifiedIdentity} from '../shared/team.ts';
 import {DomainError} from '../shared/domain.ts';
 import {secretSantaEventId,secretSantaPrivateKey} from '../shared/secret-santa.ts';
-import type {SecretSantaAction,SecretSantaReply} from '../shared/secret-santa.ts';
+import type {SecretSantaAction,SecretSantaReply,SecretSantaHealth,SecretSantaHealthCode,SecretSantaFailureCode} from '../shared/secret-santa.ts';
 
 export type SecretSantaConfig={enabled:boolean;key:string;eventId:string};
 type Envelope={ownerId:string;accountHash:string;iv:string;ciphertext:string};
@@ -102,34 +102,60 @@ async function actionBody(request:Request):Promise<SecretSantaAction>{
  return value.action as SecretSantaAction;
 }
 
+/** Metadata-only readiness: never decrypt a recipient, create a draw or write state. */
+async function health(state:State,config:SecretSantaConfig):Promise<SecretSantaHealth>{
+ const rows=state.data.preferences.filter(row=>row.key===secretSantaPrivateKey),drawStored=rows.length>0;
+ const encryptionConfigured=typeof config.key==='string'&&config.key.length>0;let encryptionValid=false;
+ if(encryptionConfigured)try{await encryptionKey({...config,enabled:true});encryptionValid=true;}catch{/* Report only the finite validation code, never key material or exception text. */}
+ let rosterValid:boolean|undefined,storedValid=rows.length<=1;
+ if(!drawStored){try{roster(state);rosterValid=true;}catch{rosterValid=false;}}
+ else if(rows.length===1)try{storedDraw(rows[0],config);}catch{storedValid=false;}
+ const code:SecretSantaHealthCode=!config.enabled?'DISABLED':!encryptionConfigured?'KEY_MISSING':!encryptionValid?'KEY_INVALID':rows.length>1?'DRAW_RECORD_CONFLICT':!storedValid?'DRAW_RECORD_INVALID':rosterValid===false?'ROSTER_INVALID':'READY';
+ return {enabled:config.enabled,encryptionConfigured,encryptionValid,storageReadable:true,drawStored,...(rosterValid===undefined?{}:{rosterValid}),activeMembers:state.data.members.filter(member=>member.active===true&&member.accessSuspended!==true).length,ready:code==='READY',code};
+}
+
 /** No list, admin override, reset or redraw path exists, including for Coordinación. */
 export async function secretSantaRequest(request:Request,store:Store,workspaceId:string,identity:VerifiedIdentity|null,config:SecretSantaConfig):Promise<Response>{
+ let code:SecretSantaFailureCode='SS_ROUTE',isHealth=false;
  try{
   const url=new URL(request.url);
-  if(url.pathname!=='/api/secret-santa'||url.search)return json({error:'Ruta no permitida.'},404);
-  if(request.method!=='POST')return json({error:'Usá POST para consultar tu amigo invisible.'},405,{allow:'POST'});
-  if(request.headers.get('origin')!==url.origin)throw new DomainError('Origen no permitido.',403);
-  if(!identity)throw new DomainError('Ingresá con tu cuenta institucional de Google.',401);
+  isHealth=url.pathname==='/api/secret-santa/health';
+  if((url.pathname!=='/api/secret-santa'&&!isHealth)||url.search)return json({error:'Ruta no permitida.',code},404);
+  code='SS_METHOD';const method=isHealth?'GET':'POST';
+  if(request.method!==method)return json({error:isHealth?'Usá GET para comprobar la disponibilidad.':'Usá POST para consultar tu amigo invisible.',code},405,{allow:method});
+  code='SS_ORIGIN';const origin=request.headers.get('origin');
+  if(isHealth?origin!==null&&origin!==url.origin:origin!==url.origin)throw new DomainError('Origen no permitido.',403);
+  code='SS_AUTH';if(!identity)throw new DomainError('Ingresá con tu cuenta institucional de Google.',401);
   const load=async()=>{
+   code='SS_STORAGE_READ';
    const loaded=await store.load(workspaceId,{history:false,receiptIds:[]});if(!loaded||loaded.workspaceId!==workspaceId)throw unavailable();const state=structuredClone(loaded);
-   const member=authorizedMember(state,identity);if(request.headers.get('x-du-secret-santa-owner')!==member.id)throw new DomainError('Tu sesión cambió. Volvé a ingresar.',403);
+   code='SS_MEMBERSHIP';const member=authorizedMember(state,identity);
+   code='SS_OWNERSHIP';if(!isHealth&&request.headers.get('x-du-secret-santa-owner')!==member.id)throw new DomainError('Tu sesión cambió. Volvé a ingresar.',403);
    return {state,member};
   };
-  let current=await load();const action=await actionBody(request);if(!config.enabled)return new Response(null,{status:204,headers});const key=await encryptionKey(config);
+  let current=await load();if(isHealth)return json(await health(current.state,config));
+  code='SS_REQUEST_BODY';const action=await actionBody(request);if(!config.enabled)return new Response(null,{status:204,headers});
+  code='SS_KEY_VALIDATION';const key=await encryptionKey(config);
   for(let attempt=0;attempt<8;attempt++){
    if(attempt)current=await load();const {state,member}=current,rows=state.data.preferences.filter(row=>row.key===secretSantaPrivateKey);
-   if(rows.length>1)throw unavailable();const existing=rows[0];
+   code='SS_STORED_DRAW';if(rows.length>1)throw unavailable();const existing=rows[0];
    if(!existing){
+    code='SS_REQUEST_BODY';
     if(action==='seen')throw new DomainError('Primero consultá tu amigo invisible.',409);
+    code='SS_ROSTER_VALIDATION';roster(state);
+    code='SS_DRAW_ENCRYPTION';
     const draw=await createDraw(state,key,config.eventId),next=structuredClone(state),time=new Date().toISOString();
     next.data.preferences.push({id:crypto.randomUUID(),version:1,ownerId:member.id,key:secretSantaPrivateKey,definition:draw,createdAt:time,updatedAt:time,updatedBy:member.id});next.revision++;
     // Exactly one candidate becomes durable. Losers discard theirs and read the winning draw.
+    code='SS_DRAW_WRITE';
     await store.save(workspaceId,state.revision,next,member.id);continue;
    }
-   const draw=storedDraw(existing,config),recipient=await recipientFor(state,draw,member.id,identity.email,key),seen=draw.seenOwnerIds.includes(member.id);
+   code='SS_STORED_DRAW';const draw=storedDraw(existing,config);
+   code='SS_RECIPIENT_DECRYPT';const recipient=await recipientFor(state,draw,member.id,identity.email,key),seen=draw.seenOwnerIds.includes(member.id);
    if(action==='seen'&&!seen){
     const next=structuredClone(state),row=next.data.preferences.find(row=>row.id===existing.id)!;
     row.definition={...draw,seenOwnerIds:[...draw.seenOwnerIds,member.id]};row.version=existing.version+1;row.updatedAt=new Date().toISOString();row.updatedBy=member.id;next.revision++;
+    code='SS_SEEN_WRITE';
     if(!await store.save(workspaceId,state.revision,next,member.id))continue;
     continue;
    }
@@ -137,6 +163,11 @@ export async function secretSantaRequest(request:Request,store:Store,workspaceId
    const latest=await load();if(latest.state.revision!==state.revision)continue;
    const reply:SecretSantaReply={name:recipient.recipientName,drawId:draw.drawId,seen};return json(reply);
   }
+  code='SS_CONCURRENT_UPDATE';
   throw new DomainError('Hubo una actualización simultánea. Reintentá; el sorteo guardado se conserva.',409);
- }catch(error){return json({error:error instanceof DomainError?error.message:unavailable().message},error instanceof DomainError?error.status:503);}
+ }catch(error){
+  // load() updates the stage across an await; retain the complete declared union here.
+  const failedAt=code as SecretSantaFailureCode;
+  return json({error:error instanceof DomainError?error.message:unavailable().message,code:failedAt,...(isHealth&&failedAt==='SS_STORAGE_READ'?{storageReadable:false}:{})},error instanceof DomainError?error.status:503);
+ }
 }
