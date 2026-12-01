@@ -235,6 +235,39 @@ test('health enforces verified membership, exact GET route and origin without re
  assert.equal(f.saves,0);assert.deepEqual(f.state,before);
 });
 
+test('exact Vercel rewrite captures support mine and metadata-only health without adding query controls',async()=>{
+ const f=fixture(),settings=config(),before=structuredClone(f.state);
+ for(const suffix of ['?path=secret-santa%2Fhealth','?path=secret-santa/health','?path=secret-santa&path=health']){
+  const response=await secretSantaRequest(healthRequest({},suffix),f.store,workspace,f.identity(),settings);assert.equal(response.status,200,suffix);const value=await response.json();assert.equal(value.ready,true);assert.equal(value.drawStored,false);
+ }
+ assert.equal(f.saves,0);assert.deepEqual(f.state,before);
+ const endpoint='/api/secret-santa?path=secret-santa',firstResponse=await secretSantaRequest(request('mine','persona01',{},endpoint),f.store,workspace,f.identity(),settings);assert.equal(firstResponse.status,200);const first=await firstResponse.json();
+ const repeated=await secretSantaRequest(request('mine','persona01',{},endpoint),f.store,workspace,f.identity(),settings);assert.equal(repeated.status,200);assert.deepEqual(await repeated.json(),first);assert.equal(f.saves,1);
+});
+
+test('rewrite captures reject extra controls, conflicting or repeated captures and other exact routes',async()=>{
+ const f=fixture(),settings=config(),before=structuredClone(f.state);
+ for(const suffix of ['?path=','?path=secret-santa/other','?path=secret-santa/health&owner=persona02','?path=secret-santa/health&all=true','?path=secret-santa/health&path=secret-santa/health','?path=secret-santa&path=health&path=health','?path=health&path=secret-santa','?path=secret-santa&path=another','?path=secret-santa%252Fhealth','?Path=secret-santa/health']){
+  const response=await secretSantaRequest(healthRequest({},suffix),f.store,workspace,f.identity(),settings);assert.equal(response.status,404,suffix);assert.equal((await response.json()).code,'SS_ROUTE');
+ }
+ for(const suffix of ['?path=health','?path=secret-santa&path=secret-santa','?path=secret-santa&path=health','?path=secret-santa&owner=persona02','?path=secret-santa&action=all']){
+  assert.equal((await secretSantaRequest(request('mine','persona01',{},'/api/secret-santa'+suffix),f.store,workspace,f.identity(),settings)).status,404,suffix);
+ }
+ assert.equal((await secretSantaRequest(request('mine','persona01',{},'/api/secret-santa/all?path=secret-santa/all'),f.store,workspace,f.identity(),settings)).status,404);
+ assert.equal(f.saves,0);assert.deepEqual(f.state,before);
+});
+
+test('accepted rewrite captures preserve identity, ownership, method and origin checks',async()=>{
+ const f=fixture(),settings=config(),health=()=>healthRequest({},'?path=secret-santa&path=health'),endpoint='/api/secret-santa?path=secret-santa';
+ assert.equal((await secretSantaRequest(health(),f.store,workspace,null,settings)).status,401);
+ assert.equal((await secretSantaRequest(health(),f.store,workspace,{...f.identity(),email:'unknown@bue.edu.ar'},settings)).status,403);
+ assert.equal((await secretSantaRequest(healthRequest({method:'POST'},'?path=secret-santa/health'),f.store,workspace,f.identity(),settings)).status,405);
+ assert.equal((await secretSantaRequest(healthRequest({headers:{origin:'https://other.example'}},'?path=secret-santa/health'),f.store,workspace,f.identity(),settings)).status,403);
+ assert.equal((await secretSantaRequest(request('mine','persona02',{},endpoint),f.store,workspace,f.identity(),settings)).status,403);
+ assert.equal((await secretSantaRequest(request('mine','persona01',{ownerId:'persona02'},endpoint),f.store,workspace,f.identity(),settings)).status,400);
+ assert.equal(f.saves,0);
+});
+
 test('health reports an unreadable store safely without exposing configuration to an unverified member',async()=>{
  const f=fixture(),settings=config(),broken={...f.store,async load(){throw Error('Synthetic private database detail');}};
  const response=await secretSantaRequest(healthRequest(),broken,workspace,f.identity(),settings);assert.equal(response.status,503);const value=await response.json();

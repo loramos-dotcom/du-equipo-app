@@ -58,6 +58,10 @@ test('secret Santa routing requires the verified account, same origin and its ow
   assert.equal((await teamRequest(request('/api/secret-santa','another-member'),config,f.store,()=>fakeAuth())).status,403);
   assert.equal((await teamRequest(request('/api/secret-santa',ownerId,'https://other.example'),config,f.store,()=>fakeAuth())).status,403);
   const allowed=await teamRequest(request(),config,f.store,()=>fakeAuth());assert.equal(allowed.status,204);assert.match(allowed.headers.get('cache-control')!,/no-store/);assert.equal(await allowed.text(),'');
+  const rewritten=await teamRequest(request('/api/secret-santa?path=secret-santa'),config,f.store,()=>fakeAuth());assert.equal(rewritten.status,204);
+  const healthRequest=()=>new Request(config.origin+'/api/secret-santa/health?path=secret-santa&path=health');
+  assert.equal((await teamRequest(healthRequest(),config,f.store,()=>fakeAuth(null))).status,401);
+  const health=await teamRequest(healthRequest(),config,f.store,()=>fakeAuth());assert.equal(health.status,200);const availability=await health.json();assert.equal(availability.enabled,false);assert.equal(availability.storageReadable,true);assert.equal('name' in availability,false);
   assert.equal((await teamRequest(request('/api/secret-santa/all'),config,f.store,()=>fakeAuth())).status,404);
   assert.equal((await teamRequest(request('/api/secret-santa?owner=another-member'),config,f.store,()=>fakeAuth())).status,404);
   assert.equal(f.state.revision,revision);assert.equal(f.state.data.preferences.some(row=>row.key==='secretSantaPrivate'),false);

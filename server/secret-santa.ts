@@ -16,6 +16,13 @@ const unavailable=()=>new DomainError('No se pudo consultar el amigo invisible. 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const exact=(value:Record<string,unknown>,keys:string[])=>Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 const validId=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=100;
+function rewriteQueryMatches(url:URL){
+ const entries=[...url.searchParams.entries()];if(entries.length===0)return true;
+ // Vercel forwards named rewrite captures as query values. Accept only an exact copy of this route.
+ if(entries.some(([name])=>name!=='path')||!url.pathname.startsWith('/api/'))return false;
+ const values=entries.map(([,value])=>value),path=url.pathname.slice('/api/'.length),segments=path.split('/');
+ return values.length===1&&values[0]===path||values.length===segments.length&&values.every((value,index)=>value===segments[index]);
+}
 function base64(bytes:Uint8Array){return btoa(String.fromCharCode(...bytes));}
 function decode(value:unknown,length?:number){
  if(typeof value!=='string'||value.length>2000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))throw unavailable();
@@ -120,7 +127,7 @@ export async function secretSantaRequest(request:Request,store:Store,workspaceId
  try{
   const url=new URL(request.url);
   isHealth=url.pathname==='/api/secret-santa/health';
-  if((url.pathname!=='/api/secret-santa'&&!isHealth)||url.search)return json({error:'Ruta no permitida.',code},404);
+  if((url.pathname!=='/api/secret-santa'&&!isHealth)||!rewriteQueryMatches(url))return json({error:'Ruta no permitida.',code},404);
   code='SS_METHOD';const method=isHealth?'GET':'POST';
   if(request.method!==method)return json({error:isHealth?'Usá GET para comprobar la disponibilidad.':'Usá POST para consultar tu amigo invisible.',code},405,{allow:method});
   code='SS_ORIGIN';const origin=request.headers.get('origin');
