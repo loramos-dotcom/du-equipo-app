@@ -29,7 +29,7 @@
   font-weight: 700;
 }
 
-.project-editor .project-editor-kicker > span {
+.project-editor .editor-header .project-editor-kicker > span {
   display: grid;
   place-items: center;
   width: 25px;
