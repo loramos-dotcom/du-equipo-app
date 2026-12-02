@@ -1,7 +1,9 @@
 import {areaTheme} from '../../../area-colors'
 import {defaultProjectPriority,projectPriorities,projectPriorityLevel} from '../../../../shared/project-priority'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Link2, Plus, Save, Trash2, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ClipboardList, FileText, FolderKanban, Link2, ListChecks, MessageSquare, Plus, Save, Settings2, Trash2, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { areas } from '../../data/demo'
 import { inclusiveDays } from '../../domain/projectStatus'
 import type { ManualProjectStatus, Project, ProjectUpdate } from '../../domain/types'
@@ -17,6 +19,7 @@ import {
   type ProjectRiskTableData,
 } from '../../components/ProjectRiskTable'
 import { saveProjectBundle } from './api'
+import './project-editor.css'
 
 type EditorKind = 'project' | 'subproject'
 type MechiValue = '' | 'true' | 'false'
@@ -85,6 +88,15 @@ function flattenProjects(projects: Project[]): Project[] {
   return projects.flatMap((project) => [project, ...flattenProjects(project.children)])
 }
 
+function ProjectEditorSection({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
+  return (
+    <details className="project-editor-section">
+      <summary><Icon size={17} aria-hidden="true" />{title}<ChevronDown size={16} aria-hidden="true" /></summary>
+      <div className="project-editor-section-content">{children}</div>
+    </details>
+  )
+}
+
 export function ProjectEditor({
   project,
   initialAreaKey,
@@ -119,8 +131,18 @@ export function ProjectEditor({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [pendingRowDeletion, setPendingRowDeletion] = useState<{ kind: 'update' | 'step'; key: string } | null>(null)
-  const dialogRef=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const previous=document.activeElement as HTMLElement;dialogRef.current?.showModal();return()=>{dialogRef.current?.close();previous?.focus();};},[]);
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const dialog = dialogRef.current
+    const previous = document.activeElement
+    dialog?.showModal()
+    titleRef.current?.focus({ preventScroll: true })
+    return () => {
+      dialog?.close()
+      if (previous instanceof HTMLElement) previous.focus()
+    }
+  }, [])
 
   useEffect(() => {
     const nextKind: EditorKind = project?.kind ?? (initialParentId ? 'subproject' : 'project')
@@ -372,43 +394,28 @@ export function ProjectEditor({
   }
 
   return (
-      <dialog ref={dialogRef} className="editor-modal form-dialog" aria-labelledby="project-editor-title" onCancel={event=>{if(saving)event.preventDefault();else onClose();}}>
+      <dialog ref={dialogRef} className="editor-modal form-dialog project-editor" aria-labelledby="project-editor-title" onCancel={event=>{if(saving)event.preventDefault();else onClose();}}>
         <header className="editor-header">
           <div>
-            <span>DU EQUIPO</span>
-            <h2 id="project-editor-title">{project ? 'Editar proyecto' : kind === 'subproject' ? 'Crear subproyecto' : 'Crear proyecto'}</h2>
+            <span className="project-editor-kicker"><span><FolderKanban size={15} aria-hidden="true" /></span>{kind === 'subproject' ? 'Subproyecto' : 'Proyecto'}</span>
+            <h2 ref={titleRef} id="project-editor-title" tabIndex={-1}>{project ? 'Editar proyecto' : kind === 'subproject' ? 'Crear subproyecto' : 'Crear proyecto'}</h2>
           </div>
           <button className="icon-button" type="button" aria-label="Cerrar" onClick={onClose} disabled={saving}><X size={18} /></button>
         </header>
 
-        <form className="editor-form" onSubmit={handleSubmit}>
-          <section className="editor-section">
-            <h3>Datos del proyecto</h3>
-            <div className="form-grid form-grid-4">
-              <label>Tipo
-                <select value={kind} onChange={(event) => { const value = event.target.value as EditorKind; setKind(value); if (value === 'project') setParentId('') }}>
-                  <option value="project">Proyecto</option>
-                  <option value="subproject">Subproyecto</option>
-                </select>
-              </label>
-              <label>Área
-                <select className="area-control" {...areaTheme(areaKey)} value={areaKey} onChange={(event) => changePrimaryArea(event.target.value)}>
-                  {areas.filter((area) => !allowedAreaKeys || allowedAreaKeys.includes(area.key) || area.key === project?.areaKey).map((area) => <option key={area.key} value={area.key} disabled={Boolean(allowedAreaKeys && !allowedAreaKeys.includes(area.key))}>{area.number}. {area.name}</option>)}
-                </select>
-              </label>
-              {kind === 'subproject' && (
-                <label className="span-2">Proyecto padre
-                  <select value={parentId} onChange={(event) => setParentId(event.target.value)} required>
-                    <option value="">Seleccionar proyecto</option>
-                    {parentOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-                  </select>
-                </label>
-              )}
-              <label className={kind === 'project' ? 'span-2' : 'span-3'}>Nombre del Proyecto/Hitos
+        <form className="editor-form" onSubmit={handleSubmit} onInvalidCapture={(event) => {
+          const section = (event.target as HTMLElement).closest<HTMLDetailsElement>('.project-editor-section')
+          if (section) section.open = true
+        }}>
+          <div className="project-editor-body">
+            <div className="form-grid project-editor-main">
+              <label className="project-editor-name">{kind === 'subproject' ? 'Nombre del subproyecto' : 'Nombre del proyecto'}
                 <input value={name} onChange={(event) => setName(event.target.value)} required />
               </label>
-              <label>DG/GO
-                <input value={dgGo} onChange={(event) => setDgGo(event.target.value)} />
+              <label>Área principal
+                <select className="area-control" {...areaTheme(areaKey)} value={areaKey} onChange={(event) => changePrimaryArea(event.target.value)}>
+                  {areas.filter((area) => !allowedAreaKeys || allowedAreaKeys.includes(area.key) || area.key === project?.areaKey).map((area) => <option key={area.key} value={area.key} disabled={Boolean(allowedAreaKeys && !allowedAreaKeys.includes(area.key))}>{area.name}</option>)}
+                </select>
               </label>
               <label>Prioridad
                 <select aria-label="Prioridad" value={priority} onChange={(event) => setPriority(event.target.value)}>
@@ -417,198 +424,213 @@ export function ProjectEditor({
                   {projectPriorities.map(level => <option key={level} value={level}>{level}</option>)}
                 </select>
               </label>
-              <label>Estado del {kind === 'subproject' ? 'subproyecto' : 'proyecto'}
+              <label>Estado
                 <select value={manualStatus} onChange={(event) => setManualStatus(event.target.value as ManualProjectStatus | '')}>
                   <option value="">Automático</option>
-                  <option value="alert">Alerta/Bloqueo (rojo)</option>
-                  <option value="pending">Pendiente (amarillo)</option>
-                  <option value="active">En curso (verde)</option>
-                  <option value="finished">Finalizado (azul)</option>
+                  <option value="alert">Alerta o bloqueo</option>
+                  <option value="pending">Pendiente</option>
+                  <option value="active">En curso</option>
+                  <option value="finished">Finalizado</option>
                 </select>
               </label>
-              <label>Mechi
-                <select value={mechi} onChange={(event) => setMechi(event.target.value as MechiValue)}>
-                  <option value="">Sin definir</option><option value="true">Tick</option><option value="false">Cruz</option>
-                </select>
-              </label>
-              <fieldset className="span-4 area-visibility-field">
-                <legend>Dónde aparece</legend>
-                <div className="area-visibility-grid">
-                  {selectableAreas.map((area) => (
-                    <label key={area.key} className="area-control" {...areaTheme(area.key)}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Mostrar en ${area.name}`}
-                        checked={visibleAreaKeys.includes(area.key) || area.key === areaKey}
-                        disabled={area.key === areaKey || Boolean(allowedAreaKeys && !allowedAreaKeys.includes(area.key) && !visibleAreaKeys.includes(area.key))}
-                        onChange={() => toggleVisibleArea(area.key)}
-                      />
-                      <span><b>{area.number}</b>{area.name}</span>
-                    </label>
-                  ))}
+              {kind === 'subproject' && (
+                <label className="project-editor-parent">Proyecto padre
+                  <select value={parentId} onChange={(event) => setParentId(event.target.value)} required>
+                    <option value="">Seleccionar proyecto</option>
+                    {parentOptions.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+            <fieldset className="project-editor-visibility">
+              <legend>Dónde aparece</legend>
+              <div className="project-editor-areas">
+                {selectableAreas.map((area) => (
+                  <label key={area.key} className="project-editor-area" {...areaTheme(area.key)}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Mostrar en ${area.name}`}
+                      aria-description={area.key === areaKey ? 'Área principal' : undefined}
+                      checked={visibleAreaKeys.includes(area.key) || area.key === areaKey}
+                      disabled={area.key === areaKey || Boolean(allowedAreaKeys && !allowedAreaKeys.includes(area.key) && !visibleAreaKeys.includes(area.key))}
+                      onChange={() => toggleVisibleArea(area.key)}
+                    />
+                    <span>{area.name}</span>
+                    {area.key === areaKey && <small>Principal</small>}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <ProjectEditorSection title="Datos de gestión" icon={Settings2}>
+              <div className="form-grid project-editor-management">
+                <label>Tipo
+                  <select value={kind} onChange={(event) => { const value = event.target.value as EditorKind; setKind(value); if (value === 'project') setParentId('') }}>
+                    <option value="project">Proyecto</option>
+                    <option value="subproject">Subproyecto</option>
+                  </select>
+                </label>
+                <label>DG/GO
+                  <input value={dgGo} onChange={(event) => setDgGo(event.target.value)} />
+                </label>
+                <label>Mechi
+                  <select value={mechi} onChange={(event) => setMechi(event.target.value as MechiValue)}>
+                    <option value="">Sin definir</option><option value="true">Tick</option><option value="false">Cruz</option>
+                  </select>
+                </label>
+              </div>
+            </ProjectEditorSection>
+
+            <ProjectEditorSection title="Planificación" icon={CalendarDays}>
+              <div className="date-groups">
+                <fieldset>
+                  <legend>Planificación original</legend>
+                  <label>Inicio planificado<input type="date" value={plannedStart} onChange={(event) => setPlannedStart(event.target.value)} /></label>
+                  <label>Fin planificado<input type="date" value={plannedEnd} onChange={(event) => setPlannedEnd(event.target.value)} /></label>
+                  <label>Días planificados<input value={plannedDays ?? ''} readOnly aria-label="Días planificados" /></label>
+                </fieldset>
+                <fieldset>
+                  <legend>Reprogramación opcional</legend>
+                  <label>Inicio reprogramado<input type="date" value={rescheduledStart} onChange={(event) => setRescheduledStart(event.target.value)} /></label>
+                  <label>Fin reprogramado<input type="date" value={rescheduledEnd} onChange={(event) => setRescheduledEnd(event.target.value)} /></label>
+                  <label>Días reprogramados<input value={rescheduledDays ?? ''} readOnly aria-label="Días reprogramados" /></label>
+                </fieldset>
+              </div>
+            </ProjectEditorSection>
+
+            <ProjectEditorSection title="Contenido" icon={FileText}>
+              <div className="form-grid form-grid-2">
+                <RichTextEditor label="Objetivo/Resultado" value={objective} onChange={setObjective} />
+                <RichTextEditor label="Alcance" value={scope} onChange={setScope} />
+                <RichTextEditor label="Justificación" value={justification} onChange={setJustification} />
+                <RichTextEditor label="Status/Notas" value={notes} onChange={setNotes} />
+                <label><Link2 size={14} /> Brief/Archivo (enlace)<input type="url" value={briefUrl} onChange={(event) => setBriefUrl(event.target.value)} placeholder="https://" /></label>
+                <label>Presupuesto<input value={budget} onChange={(event) => setBudget(event.target.value)} /></label>
+              </div>
+            </ProjectEditorSection>
+
+            {isSinigepProject && (
+              <ProjectEditorSection title="Avance de declaraciones juradas" icon={ClipboardList}>
+                <label className="sinigep-date-field">Fecha de medición
+                  <input
+                    type="date"
+                    value={typeof visualMetrics.measurementDate === 'string' ? visualMetrics.measurementDate : ''}
+                    onChange={(event) => setVisualMetrics({ ...visualMetrics, type: 'sinigep', measurementDate: event.target.value })}
+                  />
+                </label>
+                <div className="sinigep-editor-grid">
+                  {[
+                    ['ddjj', 'DDJJ completas'],
+                    ['inicial', 'Inicial'],
+                    ['primaria', 'Primaria'],
+                    ['secundaria', 'Secundaria'],
+                    ['superior', 'Superior'],
+                  ].map(([key, label]) => {
+                    const values = visualMetrics.values && typeof visualMetrics.values === 'object' ? visualMetrics.values as Record<string, unknown> : {}
+                    const counts = visualMetrics.counts && typeof visualMetrics.counts === 'object' ? visualMetrics.counts as Record<string, unknown> : {}
+                    const tones = visualMetrics.tones && typeof visualMetrics.tones === 'object' ? visualMetrics.tones as Record<string, unknown> : {}
+                    const updateMetric = (group: 'values' | 'counts' | 'tones', value: string | number) => {
+                      const current = visualMetrics[group] && typeof visualMetrics[group] === 'object' ? visualMetrics[group] as Record<string, unknown> : {}
+                      setVisualMetrics({ ...visualMetrics, type: 'sinigep', measurementDate: today(), [group]: { ...current, [key]: value } })
+                    }
+                    return (
+                      <fieldset key={key}>
+                        <legend>{label}</legend>
+                        <label>Cantidad<input type="number" min="0" value={String(counts[key] ?? '')} onChange={(event) => updateMetric('counts', Number(event.target.value))} /></label>
+                        <label>Porcentaje<input type="number" min="0" max="100" step="0.01" value={String(values[key] ?? '')} onChange={(event) => updateMetric('values', Number(event.target.value))} /></label>
+                        <label>Semáforo<select value={tones[key] === 'red' ? 'red' : 'green'} onChange={(event) => updateMetric('tones', event.target.value)}><option value="green">Verde</option><option value="red">Rojo</option></select></label>
+                      </fieldset>
+                    )
+                  })}
                 </div>
-              </fieldset>
-            </div>
-          </section>
+              </ProjectEditorSection>
+            )}
 
-          <section className="editor-section">
-            <h3><CalendarDays size={17} /> Planificación</h3>
-            <div className="date-groups">
-              <fieldset>
-                <legend>Planificación original</legend>
-                <label>Inicio planificado<input type="date" value={plannedStart} onChange={(event) => setPlannedStart(event.target.value)} /></label>
-                <label>Fin planificado<input type="date" value={plannedEnd} onChange={(event) => setPlannedEnd(event.target.value)} /></label>
-                <label>Días planificados<input value={plannedDays ?? ''} readOnly aria-label="Días planificados" /></label>
-              </fieldset>
-              <fieldset>
-                <legend>Reprogramación opcional</legend>
-                <label>Inicio reprogramado<input type="date" value={rescheduledStart} onChange={(event) => setRescheduledStart(event.target.value)} /></label>
-                <label>Fin reprogramado<input type="date" value={rescheduledEnd} onChange={(event) => setRescheduledEnd(event.target.value)} /></label>
-                <label>Días reprogramados<input value={rescheduledDays ?? ''} readOnly aria-label="Días reprogramados" /></label>
-              </fieldset>
-            </div>
-          </section>
+            {isEducationSystemProject && (
+              <ProjectEditorSection title="Universo del Sistema Educativo" icon={ClipboardList}>
+                <div className="education-system-editor-section">
+                  <p>Usá los separadores tal como deben mostrarse.</p>
+                  <EducationSystemEditor data={educationSystemData} onChange={(data) => setVisualMetrics((current) => setEducationSystemData(current, data))} />
+                </div>
+              </ProjectEditorSection>
+            )}
 
-          <section className="editor-section">
-            <h3>Contenido</h3>
-            <div className="form-grid form-grid-2">
-              <RichTextEditor label="Objetivo/Resultado" value={objective} onChange={setObjective} />
-              <RichTextEditor label="Alcance" value={scope} onChange={setScope} />
-              <RichTextEditor label="Justificación" value={justification} onChange={setJustification} />
-              <RichTextEditor label="Status/Notas" value={notes} onChange={setNotes} />
-              <label><Link2 size={14} /> Brief/Archivo (enlace)<input type="url" value={briefUrl} onChange={(event) => setBriefUrl(event.target.value)} placeholder="https://" /></label>
-              <label>Presupuesto<input value={budget} onChange={(event) => setBudget(event.target.value)} /></label>
-            </div>
-          </section>
-
-          {isSinigepProject && (
-            <section className="editor-section">
-              <div className="section-heading-copy"><h3>Avance de declaraciones juradas</h3></div>
-              <label className="sinigep-date-field">Fecha de medición
-                <input
-                  type="date"
-                  value={typeof visualMetrics.measurementDate === 'string' ? visualMetrics.measurementDate : ''}
-                  onChange={(event) => setVisualMetrics({ ...visualMetrics, type: 'sinigep', measurementDate: event.target.value })}
-                />
-              </label>
-              <div className="sinigep-editor-grid">
-                {[
-                  ['ddjj', 'DDJJ completas'],
-                  ['inicial', 'Inicial'],
-                  ['primaria', 'Primaria'],
-                  ['secundaria', 'Secundaria'],
-                  ['superior', 'Superior'],
-                ].map(([key, label]) => {
-                  const values = visualMetrics.values && typeof visualMetrics.values === 'object' ? visualMetrics.values as Record<string, unknown> : {}
-                  const counts = visualMetrics.counts && typeof visualMetrics.counts === 'object' ? visualMetrics.counts as Record<string, unknown> : {}
-                  const tones = visualMetrics.tones && typeof visualMetrics.tones === 'object' ? visualMetrics.tones as Record<string, unknown> : {}
-                  const updateMetric = (group: 'values' | 'counts' | 'tones', value: string | number) => {
-                    const current = visualMetrics[group] && typeof visualMetrics[group] === 'object' ? visualMetrics[group] as Record<string, unknown> : {}
-                    setVisualMetrics({ ...visualMetrics, type: 'sinigep', measurementDate: today(), [group]: { ...current, [key]: value } })
-                  }
-                  return (
-                    <fieldset key={key}>
-                      <legend>{label}</legend>
-                      <label>Cantidad<input type="number" min="0" value={String(counts[key] ?? '')} onChange={(event) => updateMetric('counts', Number(event.target.value))} /></label>
-                      <label>Porcentaje<input type="number" min="0" max="100" step="0.01" value={String(values[key] ?? '')} onChange={(event) => updateMetric('values', Number(event.target.value))} /></label>
-                      <label>Semáforo<select value={tones[key] === 'red' ? 'red' : 'green'} onChange={(event) => updateMetric('tones', event.target.value)}><option value="green">Verde</option><option value="red">Rojo</option></select></label>
-                    </fieldset>
-                  )
-                })}
-              </div>
-            </section>
-          )}
-
-          {isEducationSystemProject && (
-            <section className="editor-section education-system-editor-section">
-              <div className="section-heading-copy">
-                <h3>Universo del Sistema Educativo</h3>
-                <p>Usá los separadores tal como deben mostrarse.</p>
-              </div>
-              <EducationSystemEditor data={educationSystemData} onChange={(data) => setVisualMetrics((current) => setEducationSystemData(current, data))} />
-            </section>
-          )}
-
-          {isClosureRiskProject && (
-            <section className="editor-section risk-table-editor-section">
-              <div className="section-heading-copy">
-                <h3>Cuadro de seguimiento</h3>
-                
-              </div>
-              <div className="risk-table-editor-scroll">
-                <table className="risk-table-editor">
-                  <thead>
-                    <tr>
-                      {riskTable.columns.map((column, index) => (
-                        <th key={column.id}>
-                          <div>
-                            <input aria-label={`Encabezado ${index + 1}`} value={column.label} onChange={(event) => updateRiskTableColumn(column.id, event.target.value)} />
-                            {riskTable.columns.length > 1 && <button type="button" title="Eliminar columna" aria-label={`Eliminar columna ${column.label || index + 1}`} onClick={() => removeRiskTableColumn(column.id)}><Trash2 size={14} /></button>}
-                          </div>
-                        </th>
-                      ))}
-                      <th className="risk-table-actions-column"><span className="sr-only">Acciones</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {riskTable.rows.map((row, rowIndex) => (
-                      <tr key={row.id}>
-                        {riskTable.columns.map((column, columnIndex) => (
-                          <td key={column.id}>
-                            <textarea
-                              aria-label={`Fila ${rowIndex + 1}, ${column.label || `columna ${columnIndex + 1}`}`}
-                              rows={2}
-                              value={row.cells[column.id] || ''}
-                              onChange={(event) => updateRiskTableCell(row.id, column.id, event.target.value)}
-                            />
-                          </td>
+            {isClosureRiskProject && (
+              <ProjectEditorSection title="Cuadro de seguimiento" icon={ClipboardList}>
+                <div className="risk-table-editor-scroll">
+                  <table className="risk-table-editor">
+                    <thead>
+                      <tr>
+                        {riskTable.columns.map((column, index) => (
+                          <th key={column.id}>
+                            <div>
+                              <input aria-label={`Encabezado ${index + 1}`} value={column.label} onChange={(event) => updateRiskTableColumn(column.id, event.target.value)} />
+                              {riskTable.columns.length > 1 && <button type="button" title="Eliminar columna" aria-label={`Eliminar columna ${column.label || index + 1}`} onClick={() => removeRiskTableColumn(column.id)}><Trash2 size={14} /></button>}
+                            </div>
+                          </th>
                         ))}
-                        <td className="risk-table-actions-column"><button type="button" title="Eliminar fila" aria-label={`Eliminar fila ${rowIndex + 1}`} onClick={() => removeRiskTableRow(row.id)}><Trash2 size={15} /></button></td>
+                        <th className="risk-table-actions-column"><span className="sr-only">Acciones</span></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="risk-table-editor-actions">
-                <button className="secondary-button" type="button" onClick={addRiskTableRow}><Plus size={15} /> Agregar fila</button>
-                <button className="secondary-button" type="button" onClick={addRiskTableColumn} disabled={riskTable.columns.length >= 6}><Plus size={15} /> Agregar columna</button>
-              </div>
-            </section>
-          )}
-
-          <section className="editor-section">
-            <div className="section-heading-copy"><h3>Actualizaciones, alertas y pendientes</h3><p>Al completar la última fila se habilita otra automáticamente.</p></div>
-            <div className="editable-rows">
-              {updates.filter((row) => !row.deleted).map((row) => (
-                <div className="editable-row update-row" key={row.rowKey}>
-                  <label>Fecha<input type="date" value={row.date} onChange={(event) => updateUpdateRow(row.rowKey, 'date', event.target.value)} /></label>
-                  <label>Tipo<select value={row.type} onChange={(event) => updateUpdateRow(row.rowKey, 'type', event.target.value)}>
-                    <option>Avance</option><option>Información</option><option>Alerta/Bloqueo</option><option>Pendiente</option>
-                  </select></label>
-                  <RichTextEditor className="row-detail" label="Detalle" value={row.detail} onChange={(value) => updateUpdateRow(row.rowKey, 'detail', value)} />
-                  <label>Archivo<input type="url" value={row.attachmentUrl} onChange={(event) => updateUpdateRow(row.rowKey, 'attachmentUrl', event.target.value)} placeholder="https://" /></label>
-                  {(row.id || row.detail || row.attachmentUrl) && <button className="row-delete" type="button" title="Eliminar fila" aria-label="Eliminar actualización" onClick={() => setPendingRowDeletion({ kind: 'update', key: row.rowKey })}><Trash2 size={16} /></button>}
+                    </thead>
+                    <tbody>
+                      {riskTable.rows.map((row, rowIndex) => (
+                        <tr key={row.id}>
+                          {riskTable.columns.map((column, columnIndex) => (
+                            <td key={column.id}>
+                              <textarea
+                                aria-label={`Fila ${rowIndex + 1}, ${column.label || `columna ${columnIndex + 1}`}`}
+                                rows={2}
+                                value={row.cells[column.id] || ''}
+                                onChange={(event) => updateRiskTableCell(row.id, column.id, event.target.value)}
+                              />
+                            </td>
+                          ))}
+                          <td className="risk-table-actions-column"><button type="button" title="Eliminar fila" aria-label={`Eliminar fila ${rowIndex + 1}`} onClick={() => removeRiskTableRow(row.id)}><Trash2 size={15} /></button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="editor-section">
-            <div className="section-heading-copy"><h3>Próximos pasos</h3><p>Podés indicar uno o varios responsables separados por coma.</p></div>
-            <div className="editable-rows">
-              {nextSteps.filter((row) => !row.deleted).map((row) => (
-                <div className="editable-row step-row" key={row.rowKey}>
-                  <RichTextEditor className="row-detail" label="Tarea" value={row.task} onChange={(value) => updateStepRow(row.rowKey, 'task', value)} />
-                  <label>Responsables<input value={row.ownersText} onChange={(event) => updateStepRow(row.rowKey, 'ownersText', event.target.value)} /></label>
-                  <label>Vencimiento<input type="date" value={row.dueDate} onChange={(event) => updateStepRow(row.rowKey, 'dueDate', event.target.value)} /></label>
-                  {(row.id || row.task) && <button className="row-delete" type="button" title="Eliminar fila" aria-label="Eliminar próximo paso" onClick={() => setPendingRowDeletion({ kind: 'step', key: row.rowKey })}><Trash2 size={16} /></button>}
+                <div className="risk-table-editor-actions">
+                  <button className="secondary-button" type="button" onClick={addRiskTableRow}><Plus size={15} /> Agregar fila</button>
+                  <button className="secondary-button" type="button" onClick={addRiskTableColumn} disabled={riskTable.columns.length >= 6}><Plus size={15} /> Agregar columna</button>
                 </div>
-              ))}
-            </div>
-          </section>
+              </ProjectEditorSection>
+            )}
 
-          {error && <div className="editor-error" role="alert">{error}</div>}
+            <ProjectEditorSection title="Actualizaciones, alertas y pendientes" icon={MessageSquare}>
+              <div className="editable-rows">
+                {updates.filter((row) => !row.deleted).map((row) => (
+                  <div className="editable-row update-row" key={row.rowKey}>
+                    <label>Fecha<input type="date" value={row.date} onChange={(event) => updateUpdateRow(row.rowKey, 'date', event.target.value)} /></label>
+                    <label>Tipo<select value={row.type} onChange={(event) => updateUpdateRow(row.rowKey, 'type', event.target.value)}>
+                      <option>Avance</option><option>Información</option><option>Alerta/Bloqueo</option><option>Pendiente</option>
+                    </select></label>
+                    <RichTextEditor className="row-detail" label="Detalle" value={row.detail} onChange={(value) => updateUpdateRow(row.rowKey, 'detail', value)} />
+                    <label>Archivo<input type="url" value={row.attachmentUrl} onChange={(event) => updateUpdateRow(row.rowKey, 'attachmentUrl', event.target.value)} placeholder="https://" /></label>
+                    {(row.id || row.detail || row.attachmentUrl) && <button className="row-delete" type="button" title="Eliminar fila" aria-label="Eliminar actualización" onClick={() => setPendingRowDeletion({ kind: 'update', key: row.rowKey })}><Trash2 size={16} /></button>}
+                  </div>
+                ))}
+              </div>
+            </ProjectEditorSection>
+
+            <ProjectEditorSection title="Próximos pasos" icon={ListChecks}>
+              <p>Separá los nombres con comas si hay más de un responsable.</p>
+              <div className="editable-rows">
+                {nextSteps.filter((row) => !row.deleted).map((row) => (
+                  <div className="editable-row step-row" key={row.rowKey}>
+                    <RichTextEditor className="row-detail" label="Tarea" value={row.task} onChange={(value) => updateStepRow(row.rowKey, 'task', value)} />
+                    <label>Responsables<input value={row.ownersText} onChange={(event) => updateStepRow(row.rowKey, 'ownersText', event.target.value)} /></label>
+                    <label>Vencimiento<input type="date" value={row.dueDate} onChange={(event) => updateStepRow(row.rowKey, 'dueDate', event.target.value)} /></label>
+                    {(row.id || row.task) && <button className="row-delete" type="button" title="Eliminar fila" aria-label="Eliminar próximo paso" onClick={() => setPendingRowDeletion({ kind: 'step', key: row.rowKey })}><Trash2 size={16} /></button>}
+                  </div>
+                ))}
+              </div>
+            </ProjectEditorSection>
+          </div>
+
           <footer className="editor-footer">
+            {error && <div className="editor-error" role="alert">{error}</div>}
             <button className="secondary-button" type="button" onClick={onClose} disabled={saving}>Cancelar</button>
             <button className="primary-button" type="submit" disabled={saving}><Save size={16} /> {saving ? 'Guardando…' : project ? 'Guardar cambios' : 'Guardar proyecto'}</button>
           </footer>
