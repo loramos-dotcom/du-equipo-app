@@ -86,6 +86,7 @@ export default function AssistantPanel({open,actorId,onClose,onOpen,onRefresh,on
 
  async function applyReply(value:any){
   applySession(value);
+  if(value.changed===true&&value.sharedChanged===true&&canUpdate())window.dispatchEvent(new Event('du-management-changed'));
   if(value.changed&&canUpdate())try{await callbacks.current.onRefresh();}catch{if(canUpdate())setNotice('El cambio se guardó. Actualizá la pantalla para ver la última información.');return false;}
   return true;
  }

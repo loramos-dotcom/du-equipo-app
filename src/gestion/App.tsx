@@ -111,7 +111,6 @@ export default function Dashboard({ session, initialArea = 'all_projects', proje
   const accessQuery = useQuery({ queryKey: ['access', session.user.id], queryFn: () => fetchCurrentAccess(session.user) })
   const projects = useMemo(()=>{const original=projectsQuery.data??emptyProjects;if(!duPortfolio)return original;const adapt=(rows:Project[]):Project[]=>rows.map(p=>({...p,favorite:duPortfolio.priorityIds.includes(p.id),children:adapt(p.children)}));return adapt(original);},[projectsQuery.data,JSON.stringify(duPortfolio?.priorityIds)])
   const revisionRef=useRef<ManagementRevision|null>(null);
-  const revisionBusy=useRef(false);
   const focusedProject=useRef('');
   const access = accessQuery.data
   const isManagementView = activeArea === 'management_milestones'
@@ -233,19 +232,20 @@ export default function Dashboard({ session, initialArea = 'all_projects', proje
   }, [queryClient])
 
   useEffect(() => {
-    let active=true;
+    let active=true,busy=false,queued=false;
     const refresh=async()=>{
-      if(revisionBusy.current||document.visibilityState!=='visible'||editor||resolution||projectPendingDeletion)return;
-      revisionBusy.current=true;
+      if(!active||document.visibilityState!=='visible'||editor||resolution||projectPendingDeletion)return;
+      if(busy){queued=true;return;}
+      busy=true;
       try{const next=await fetchManagementRevision();if(!active)return;const previous=revisionRef.current;revisionRef.current=next;const pending:Promise<unknown>[]=[];
         if(!previous||String(previous.projects_revision)!==String(next.projects_revision))pending.push(refreshProjects());
         if(!previous||String(previous.portfolio_revision)!==String(next.portfolio_revision))pending.push(refreshPortfolio());
         if(!previous||String(previous.access_revision)!==String(next.access_revision))pending.push(queryClient.invalidateQueries({queryKey:['access']}));
         await Promise.all(pending);
-      }catch{if(active)setNotice({type:'error',text:'No pudimos comprobar si hay cambios. Usá «Actualizar datos» para reintentar.'});}finally{revisionBusy.current=false;}
+      }catch{if(active)setNotice({type:'error',text:'No pudimos comprobar si hay cambios. Usá «Actualizar datos» para reintentar.'});}finally{busy=false;if(active&&queued){queued=false;void refresh();}}
     };
-    const focused=()=>{void refresh();},timer=window.setInterval(focused,10000);window.addEventListener('focus',focused);document.addEventListener('visibilitychange',focused);
-    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',focused);document.removeEventListener('visibilitychange',focused);};
+    const focused=()=>{void refresh();},timer=window.setInterval(focused,10000);window.addEventListener('focus',focused);window.addEventListener('du-management-changed',focused);document.addEventListener('visibilitychange',focused);focused();
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',focused);window.removeEventListener('du-management-changed',focused);document.removeEventListener('visibilitychange',focused);};
   },[refreshProjects,refreshPortfolio,queryClient,editor,resolution,projectPendingDeletion]);
 
   const toggleFavorite = async (projectId: string) => {

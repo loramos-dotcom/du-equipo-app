@@ -22,7 +22,7 @@ function prepare(state:State,refs:Registry,action:string,targetRef:string|null,c
  return runAssistantTool(state,actor,'prepare_action',{action,targetRef,changes,reason},refs);
 }
 function externalProject(state:State){
- const project={id:'gestion:external-test',sourceId:'external-test',external:true,version:1,title:'Proyecto externo ficticio',status:'Activo',visual_metrics:{secret:'HIDDEN_METRICS'}};
+ const project={id:'gestion:f0000000-0000-4000-8000-000000000001',sourceId:'f0000000-0000-4000-8000-000000000001',external:true,version:1,title:'Proyecto externo ficticio',status:'Activo',visual_metrics:{secret:'HIDDEN_METRICS'}};
  state.externalProjects=[project];
  state.data.projectLinks.push({id:'external-tracking-test',version:1,sourceId:project.sourceId,leadId:'persona04',members:['persona01','persona02','persona04','persona05'],areaIds:[]});
  return project;
@@ -121,14 +121,95 @@ test('raw relationship IDs, wrong reference kinds, duplicate fields and malforme
 test('search and get expose an external project reference usable for a DU task with only minimal authorized data',()=>{
  const state=make(),refs:Registry={},external=externalProject(state),before=JSON.stringify(state);
  const result=search(state,refs,'projects',external.title);assert.equal(result.total,1);
- const found=result.records[0],dto=runAssistantTool(state,'persona05','get_record',{ref:found.ref},refs).output as any;
+ const found=result.records[0],read=runAssistantTool(state,'persona05','get_record',{ref:found.ref},refs),dto=read.output as any;
  for(const record of [found,dto]){
   assert.equal(record.external,true);assert.equal(record.label,external.title);assert.equal(record.entity,'projects');
   assert.deepEqual(record.taskLink,{action:'create_task',field:'project'});
+  assert.equal(record.updateAction,'record_project_update');
   assert.equal(refs[record.ref].id,external.id);
  }
  const serialized=JSON.stringify([result,dto]);for(const hidden of ['HIDDEN_METRICS','visual_metrics',external.id,external.sourceId])assert.ok(!serialized.includes(hidden),hidden);
- const local=search(state,refs,'projects',state.data.projects[0].title).records[0];assert.equal(local.external,false);assert.deepEqual(local.taskLink,dto.taskLink);
+ assert.deepEqual(read.management,{kind:'read',projectId:external.sourceId});assert.equal(read.proposal,undefined);
+ const local=search(state,refs,'projects',state.data.projects[0].title).records[0];assert.equal(local.external,false);assert.deepEqual(local.taskLink,dto.taskLink);assert.equal(local.updateAction,undefined);assert.equal(runAssistantTool(state,'persona05','get_record',{ref:local.ref},refs).management,undefined);
+ assert.equal(JSON.stringify(state),before);
+});
+
+test('shared project updates return a native preparation intent without a DU command, write or business IDs in provider output',()=>{
+ for(const actor of ['persona05','persona01']){
+  const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'projects',external.id,actor),before=JSON.stringify(state);
+  const context={now:new Date('2026-12-03T02:30:00Z'),agenda:{available:false,events:[],boardEvents:[],connections:[]}};
+  const result=runAssistantTool(state,actor,'prepare_action',{action:'record_project_update',targetRef:target,changes:[value('detail','  Avance ficticio registrado desde el asistente.  ')],reason:'Pedido de prueba'},refs,context);
+  assert.deepEqual(result.management,{kind:'prepare',intent:{projectId:external.sourceId,detail:'Avance ficticio registrado desde el asistente.',reportDate:'2026-12-02',updateType:'Avance'}});
+  assert.deepEqual(result.output,{requiresConfirmation:true,saved:false});assert.equal(result.proposal,undefined);
+  assert.equal(JSON.stringify(state),before);assert.equal(state.data.comments.length,JSON.parse(before).data.comments.length);
+  const providerOutput=JSON.stringify(result.output);for(const hidden of [external.id,external.sourceId,'command','actorId','HIDDEN_METRICS'])assert.ok(!providerOutput.includes(hidden),hidden);
+ }
+});
+
+test('shared project update type and report date stay explicit and validated',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'projects',external.id),before=JSON.stringify(state);
+ for(const updateType of ['Avance','Información','Alerta/Bloqueo','Pendiente']){
+  const result=prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia'),value('reportDate','2028-02-29'),value('updateType',updateType)]);
+  assert.deepEqual(result.management,{kind:'prepare',intent:{projectId:external.sourceId,detail:'Novedad ficticia',reportDate:'2028-02-29',updateType}});
+ }
+ for(const reportDate of ['2026-02-29','2026-13-01','2026-04-31','2026-12-02T12:00:00Z','02/12/2026',''])assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia'),value('reportDate',reportDate)]),/fecha válida/);
+ for(const updateType of ['avance','Avance ','Información; DROP TABLE projects','Desconocido',''])assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia'),value('updateType',updateType)]),/tipo de actualización/);
+ assert.equal(JSON.stringify(state),before);
+});
+
+test('shared project updates require an emitted external project reference and never turn local projects into management writes',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),local=find(state,refs,'projects','p1'),person=find(state,refs,'members','persona05'),before=JSON.stringify(state);
+ for(const target of [external.id,external.sourceId,'ref_missing','__proto__','constructor'])assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia')]),/referencia emitida/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',local,[value('detail','Novedad ficticia')]),/catálogo vigente/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',person,[value('detail','Novedad ficticia')]),/tipo de registro/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',null,[value('detail','Novedad ficticia')]),/registro exacto/);
+ assert.equal(JSON.stringify(state),before);
+});
+
+test('local DU project updates keep their existing comment domain command and permissions',()=>{
+ const state=make(),refs:Registry={},local=state.data.projects[0],actor=local.leadId,target=find(state,refs,'projects',local.id,actor),before=JSON.stringify(state);
+ const result=prepare(state,refs,'create_comment',null,[reference('target',target),value('body','Avance propio de DU'),value('entryType','update')],actor);
+ assert.equal(result.management,undefined);assert.equal(result.proposal?.command.kind,'create');assert.equal(result.proposal?.command.entity,'comments');
+ assert.deepEqual(result.proposal?.command.data,{reason:'Cambio solicitado en la prueba',targetType:'projects',targetId:local.id,body:'Avance propio de DU',entryType:'update'});
+ assert.equal(JSON.stringify(state),before);
+ const applied=execute(state,actor,result.proposal!.command).state;
+ assert.ok(applied.data.comments.some(comment=>comment.targetId===local.id&&comment.entryType==='update'&&comment.body==='Avance propio de DU'));
+});
+
+test('shared project native reads and updates reject malformed or mismatched catalog IDs, local collisions and access revocation',()=>{
+ const mutations=[
+  (state:State)=>{state.externalProjects![0].sourceId='not-a-uuid';},
+  (state:State)=>{state.externalProjects![0].sourceId='f0000000-0000-4000-8000-000000000002';},
+  (state:State)=>{state.externalProjects![0].id='gestion:not-a-uuid';state.externalProjects![0].sourceId='not-a-uuid';},
+  (state:State)=>{state.externalProjects![0].sourceId=state.externalProjects![0].sourceId.toUpperCase();},
+  (state:State)=>{state.externalProjects!.push({...state.externalProjects![0]});},
+  (state:State)=>{state.data.projects.push({...state.externalProjects![0]});}
+ ];
+ for(const mutate of mutations){
+  const state=make(),refs:Registry={};externalProject(state);mutate(state);const target=find(state,refs,'projects',state.externalProjects![0].id),before=JSON.stringify(state);
+  assert.throws(()=>runAssistantTool(state,'persona05','get_record',{ref:target},refs),/catálogo/);
+  assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia')]),/catálogo/);
+  assert.equal(JSON.stringify(state),before);
+ }
+ const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'projects',external.id);state.externalProjects=[];
+ assert.throws(()=>runAssistantTool(state,'persona05','get_record',{ref:target},refs),/no está disponible/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia')]),/no está disponible/);
+ state.externalProjects=[external];state.data.projectLinks[0].version++;
+ assert.throws(()=>runAssistantTool(state,'persona05','get_record',{ref:target},refs),/registro cambió/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia')]),/registro cambió/);
+});
+
+test('shared project updates reject empty or oversized details, mass assignment, duplicate fields, arbitrary tools and unknown actions',()=>{
+ const state=make(),refs:Registry={},external=externalProject(state),target=find(state,refs,'projects',external.id),before=JSON.stringify(state);
+ assert.throws(()=>prepare(state,refs,'record_project_update',target,[]),/Faltan campos/);
+ for(const detail of ['',' \n '])assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail',detail)]),/completá este campo/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','a'.repeat(8001))]),/tamaño permitido/);
+ assert.equal(prepare(state,refs,'record_project_update',target,[value('detail','a'.repeat(8000))]).management?.kind,'prepare');
+ for(const field of ['projectId','sourceId','actorId','created_by','body','resolved','status','sourceVersion','attachments','sql'])assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Novedad ficticia'),value(field,'suplantado')]),/Campo no permitido/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',target,[value('detail','Uno'),value('detail','Dos')]),/repetido/);
+ assert.throws(()=>prepare(state,refs,'record_project_update',target,[reference('detail',target)]),/texto, no referencias/);
+ for(const action of ['record_update','insert_project_updates','execute_sql'])assert.throws(()=>prepare(state,refs,action,target,[value('detail','Novedad ficticia')]),/Acción no permitida/);
+ assert.throws(()=>runAssistantTool(state,'persona05','sql',{query:'select 1'},refs),/Herramienta no permitida/);
  assert.equal(JSON.stringify(state),before);
 });
 

@@ -14,6 +14,7 @@ import {assistantRequest} from './assistant.ts';
 import {assistantRuntime} from './openai-assistant.ts';
 import {loadAssistantAgenda} from './assistant-agenda-source.ts';
 import {unavailableAssistantAgenda} from './assistant-context.ts';
+import {createAssistantManagement} from './assistant-management.ts';
 import {secretSantaRequest} from './secret-santa.ts';
 import {secretSantaEventId} from '../shared/secret-santa.ts';
 
@@ -63,9 +64,11 @@ export async function teamRequest(request:Request,config:TeamConfig,store:Store,
   if(identity){
    const access=store.loadAccess?await store.loadAccess(config.workspaceId):await store.load(config.workspaceId);if(!access)throw new DomainError('El espacio todavía no está habilitado.',503);authorizedMember(access,identity);
    let catalog:Awaited<ReturnType<typeof managementProjectCatalog>>|undefined;
-   if((['/api/state','/api/command','/api/command-status','/api/export'].includes(url.pathname)||url.pathname.startsWith('/api/assistant'))&&(request.headers.get('cookie')??'').includes('du-gestion'))try{catalog=await managementProjectCatalog(request,config,identity);}catch{/* Shared references fail closed; independent DU work remains available. */}
-   response=url.pathname.startsWith('/api/secret-santa')?await secretSantaRequest(request,store,config.workspaceId,identity,{enabled:process.env.DU_SECRET_SANTA_ENABLED==='true',key:process.env.DU_SECRET_SANTA_KEY??'',eventId:secretSantaEventId}):url.pathname.startsWith('/api/assistant')?await assistantRequest(request,store,config.workspaceId,identity,assistantRuntime(process.env),catalog?.rows,{loadAgenda:async state=>calendarConfig(process.env)&&typeof (store as CalendarStore).listCalendars==='function'?loadAssistantAgenda(state,store as CalendarStore):unavailableAssistantAgenda()}):await api(request,store,config.workspaceId,{mode:'team',identity,membership:access,externalProjects:catalog?.rows});
-   if(catalog)response=catalog.finish(response);
+   const assistantBoardAuth=url.pathname.startsWith('/api/assistant')?managementAuth(request,config):undefined;
+   const assistantManagement=assistantBoardAuth?createAssistantManagement(request,config,identity,{makeAuth:()=>assistantBoardAuth}):undefined;
+   if((['/api/state','/api/command','/api/command-status','/api/export'].includes(url.pathname)||url.pathname.startsWith('/api/assistant'))&&(request.headers.get('cookie')??'').includes('du-gestion'))try{catalog=await managementProjectCatalog(request,config,identity,undefined,assistantBoardAuth);}catch{/* Shared references fail closed; independent DU work remains available. */}
+   response=url.pathname.startsWith('/api/secret-santa')?await secretSantaRequest(request,store,config.workspaceId,identity,{enabled:process.env.DU_SECRET_SANTA_ENABLED==='true',key:process.env.DU_SECRET_SANTA_KEY??'',eventId:secretSantaEventId}):url.pathname.startsWith('/api/assistant')?await assistantRequest(request,store,config.workspaceId,identity,assistantRuntime(process.env),catalog?.rows,{management:assistantManagement,loadAgenda:async state=>calendarConfig(process.env)&&typeof (store as CalendarStore).listCalendars==='function'?loadAssistantAgenda(state,store as CalendarStore):unavailableAssistantAgenda()}):await api(request,store,config.workspaceId,{mode:'team',identity,membership:access,externalProjects:catalog?.rows});
+   if(assistantManagement)response=assistantManagement.finish(response);else if(catalog)response=catalog.finish(response);
   }else response=json('Ingresá con tu cuenta institucional de Google.',401);
  }catch(e){
   if(url.pathname==='/auth/callback'){

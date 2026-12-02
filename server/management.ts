@@ -68,8 +68,8 @@ async function managementRevision(token:string,transport:typeof fetch){
  if(!response.ok)throw new DomainError('No se pudo verificar el acceso al tablero.',response.status===401||response.status===403?response.status:503);
  const rows=await response.json();if(!Array.isArray(rows)||rows.length!==1)throw new DomainError('Tu cuenta no tiene acceso activo al tablero.',403);return rows[0];
 }
-export async function managementProjectCatalog(request:Request,config:TeamConfig,identity:VerifiedIdentity,transport:typeof fetch=fetch){
- const auth=managementAuth(request,config,transport);confirmedUser(await auth.user(),identity);const session=await auth.session();
+export async function managementProjectCatalog(request:Request,config:TeamConfig,identity:VerifiedIdentity,transport:typeof fetch=fetch,auth:ManagementAuth=managementAuth(request,config,transport)){
+ confirmedUser(await auth.user(),identity);const session=await auth.session();
  await managementRevision(session.access_token,transport);
  const rows:Row[]=[];
  for(let offset=0;;offset+=200){

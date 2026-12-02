@@ -2,6 +2,7 @@ import type {TeamEvent} from '../shared/calendar.ts';
 import type {SharedBoardEvent} from '../shared/board-followups.ts';
 import type {State} from '../shared/model.ts';
 import {dateInBA} from '../shared/model.ts';
+import type {createAssistantManagement} from './assistant-management.ts';
 
 /** A projection of the shared calendar cache. Credentials never enter this contract. */
 export type AssistantAgendaSnapshot={
@@ -12,7 +13,7 @@ export type AssistantAgendaSnapshot={
 };
 export type AssistantReadContext={now:Date;agenda:AssistantAgendaSnapshot};
 export type AssistantAgendaLoader=(state:State)=>Promise<AssistantAgendaSnapshot>;
-export type AssistantContextOptions={loadAgenda?:AssistantAgendaLoader;now?:Date};
+export type AssistantContextOptions={loadAgenda?:AssistantAgendaLoader;now?:Date;management?:ReturnType<typeof createAssistantManagement>};
 export const unavailableAssistantAgenda=():AssistantAgendaSnapshot=>({available:false,events:[],boardEvents:[],connections:[]});
 
 const hash=async(value:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),byte=>byte.toString(16).padStart(2,'0')).join('');
