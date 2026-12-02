@@ -27,7 +27,7 @@ export function assistantRuntime(env:NodeJS.ProcessEnv,transport:typeof fetch=fe
  };
  const provider:AssistantProvider={
   async respond(input,tools,instructions,signal){
-   const payload={model,store:false,instructions,input,tools,parallel_tool_calls:false,max_output_tokens:1600,reasoning:{effort:'none'},tool_choice:'auto'};
+   const payload={model,store:false,instructions,input,tools,parallel_tool_calls:false,max_output_tokens:1600,reasoning:{effort:'none'},tool_choice:tools.length?'auto':'none'};
    if(new TextEncoder().encode(JSON.stringify(payload)).length>65000)throw new DomainError('La conversación es demasiado extensa. Iniciá una nueva consulta.',413);
    const result=await call('responses',JSON.stringify(payload),'application/json',signal);
    if(result.status!=='completed'||!Array.isArray(result.output))throw new DomainError('La respuesta quedó incompleta. Reintentá con una consulta más concreta.',503);

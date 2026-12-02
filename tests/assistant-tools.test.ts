@@ -30,7 +30,7 @@ function externalProject(state:State){
 
 test('function tool schemas are strict at every object, with all fields required',()=>{
  function inspect(schema:any){if(!schema||typeof schema!=='object')return;if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual(schema.required,Object.keys(schema.properties));}for(const entry of Object.values(schema))if(Array.isArray(entry))entry.forEach(inspect);else inspect(entry);}
- assert.equal(assistantToolDefinitions.length,3);for(const tool of assistantToolDefinitions){assert.equal(tool.type,'function');assert.equal(tool.strict,true);inspect(tool.parameters);}
+ assert.equal(assistantToolDefinitions.length,5);for(const tool of assistantToolDefinitions){assert.equal(tool.type,'function');assert.equal(tool.strict,true);inspect(tool.parameters);}
 });
 
 test('search and get expose explicit DTOs without private identity, audit, notes, snapshots or receipts',()=>{
