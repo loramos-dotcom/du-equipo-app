@@ -44,7 +44,12 @@ export default function MeetingWorkspace({state,meeting,actorId,person,coordinat
  const planningTitle=meeting.planningWeekId===currentWeek?'Esta semana':meeting.planningWeekId===addDays(currentWeek,7)?'Próxima semana':'Semana planificada';
  const finalReview=meeting.weekId<currentWeek||frozen||review.closed;
  const canAddPriority=coordinator&&!closed&&!planning.closed;
+ const canPlan=person&&(own||coordinator)&&!closed&&!planning.closed;
  const prioritizedTasks=new Set(linkedPriorities.map(priority=>priority.taskId));
+ const weeks=[
+  {id:meeting.weekId,title:reviewTitle,label:'Semana revisada',items:previous,work:review,reviewing:true,emptyCopy:'Sin tareas registradas para el período.'},
+  {id:meeting.planningWeekId,title:planningTitle,label:'Tareas planificadas',items:upcoming,work:planning,reviewing:false,emptyCopy:'Sin tareas planificadas.'},
+ ];
 
  const stopDrag=useCallback(()=>{
   const current=drag.current;
@@ -163,24 +168,37 @@ export default function MeetingWorkspace({state,meeting,actorId,person,coordinat
  }
  return <div className="meeting-workspace" onPointerMove={trackDrag} onPointerUp={finishDrag} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
   {dragged&&<div ref={preview} className="weekly-drag-preview" aria-hidden="true"><GripVertical size={16}/><span>{dragged.title}</span></div>}
-  <section className="meeting-review" aria-label="Semana revisada"><div className="meeting-column-heading"><h2>{reviewTitle}</h2><p>{rangeLabel(meeting.weekId)}</p></div><div className="meeting-review-rows">{previous.length?previous.map(item=>row(item,review,true)):<p className="desk-empty-copy">Sin tareas registradas para el período.</p>}</div>{person&&<button className="text-button desk-section-link" onClick={()=>onWeek(meeting.weekId)}>Ver {reviewTitle.toLowerCase()} <ArrowRight size={14}/></button>}</section>
- <section className="meeting-planning" aria-label="Planificación semanal"><div className="meeting-column-heading"><h2>{planningTitle}</h2><p>{rangeLabel(meeting.planningWeekId)}</p></div>
- <section ref={dropZone} className={'meeting-team-priorities'+(dragged?' is-priority-target':'')+(over?' is-priority-over':'')} aria-label="Prioridades del equipo" aria-busy={saving}>
-  <div className="meeting-priority-heading"><h3>Prioridades del equipo</h3><Flag size={17}/></div>
-  {priorities.length?<ol className="meeting-priority-list">{priorities.map(priority=>{
-   const liveTask=priority.taskId&&d.tasks.find(task=>task.id===priority.taskId),title=!frozen&&liveTask?liveTask.title:priority.text;
-   const editable=priority.taskId?canAddPriority:coordinator&&scheduled&&!closed;
-   return <li key={priority.id}>
-    {liveTask?<button type="button" className="text-button meeting-priority-link" onClick={()=>onOpen('tasks',liveTask.id)}>{title}</button>:<p>{title}</p>}
-    {editable&&<div className="meeting-priority-actions">
-     {!priority.taskId&&<button className="icon" aria-label={'Editar prioridad '+title} onClick={()=>onPriority(priority)}><Pencil size={14}/></button>}
-     <button className="icon" aria-label={'Eliminar prioridad '+title} onClick={()=>onPriority(priority,true)}><Trash2 size={14}/></button>
-    </div>}
-   </li>;
-  })}</ol>:<p className="desk-empty-copy">{canAddPriority?'Arrastrá tareas acá para hacerlas prioritarias.':'Todavía no hay prioridades del equipo para este período.'}</p>}
-  {coordinator&&scheduled&&!closed&&<button className="btn small-btn" onClick={()=>onPriority()}><Plus size={14}/>Agregar prioridad del equipo</button>}
-  {error&&<p className="form-error" role="alert">{error}</p>}
-  <span className="sr-only" role="status">{notice}</span>
- </section>
- <section className="meeting-my-priorities" aria-label="Tareas planificadas"><div className="meeting-priority-heading"><h3>Tareas</h3><span className="desk-count">{upcoming.length}</span></div>{upcoming.length?<div className="meeting-planning-rows">{upcoming.map(item=>row(item,planning,false))}</div>:<p className="desk-empty-copy">Sin tareas planificadas.</p>}{person&&(own||coordinator)&&!closed&&!planning.closed&&<button className="btn small-btn" onClick={onPlan}><Plus size={14}/>{own?'Planificar mi prioridad':'Planificar tarea'}</button>}{person&&<button className="text-button desk-section-link" onClick={()=>onWeek(meeting.planningWeekId)}>Ver {planningTitle.toLowerCase()} <ArrowRight size={14}/></button>}</section></section></div>;
+  <section ref={dropZone} className={'meeting-team-priorities'+(dragged?' is-priority-target':'')+(over?' is-priority-over':'')} aria-labelledby="meeting-priorities-heading" aria-busy={saving}>
+   <header className="meeting-priority-heading">
+    <div><Flag size={17} aria-hidden="true"/><h2 id="meeting-priorities-heading">Prioridades del equipo</h2></div>
+    {coordinator&&scheduled&&!closed&&<button className="btn small-btn" onClick={()=>onPriority()}><Plus size={14}/>Agregar prioridad del equipo</button>}
+   </header>
+   {priorities.length?<ol className="meeting-priority-list">{priorities.map(priority=>{
+    const liveTask=priority.taskId&&d.tasks.find(task=>task.id===priority.taskId),title=!frozen&&liveTask?liveTask.title:priority.text;
+    const editable=priority.taskId?canAddPriority:coordinator&&scheduled&&!closed;
+    return <li key={priority.id}>
+     {liveTask?<button type="button" className="text-button meeting-priority-link" onClick={()=>onOpen('tasks',liveTask.id)}>{title}</button>:<p>{title}</p>}
+     {editable&&<div className="meeting-priority-actions">
+      {!priority.taskId&&<button className="icon" aria-label={'Editar prioridad '+title} onClick={()=>onPriority(priority)}><Pencil size={14}/></button>}
+      <button className="icon" aria-label={'Eliminar prioridad '+title} onClick={()=>onPriority(priority,true)}><Trash2 size={14}/></button>
+     </div>}
+    </li>;
+   })}</ol>:<p className="desk-empty-copy">{canAddPriority?'Arrastrá tareas acá para hacerlas prioritarias.':'Todavía no hay prioridades del equipo para este período.'}</p>}
+   {error&&<p className="form-error" role="alert">{error}</p>}
+   <span className="sr-only" role="status">{notice}</span>
+  </section>
+  {weeks.map(week=><section key={week.label} className="meeting-week-card" aria-label={week.label}>
+   <header className="meeting-column-heading">
+    <div><h2>{week.title}</h2><p>{rangeLabel(week.id)}</p></div>
+    <span className="desk-count">{week.items.length}<span className="sr-only"> {week.items.length===1?'tarea':'tareas'}</span></span>
+   </header>
+   <div className="meeting-week-rows">
+    {week.items.length?week.items.map(item=>row(item,week.work,week.reviewing)):<p className="desk-empty-copy">{week.emptyCopy}</p>}
+   </div>
+   {person&&<footer className="meeting-week-footer">
+    <button className="text-button desk-section-link" onClick={()=>onWeek(week.id)}>Ver {week.title.toLowerCase()} <ArrowRight size={14}/></button>
+    {!week.reviewing&&canPlan&&<button className="btn small-btn" onClick={onPlan}><Plus size={14}/>{own?'Planificar mi prioridad':'Planificar tarea'}</button>}
+   </footer>}
+  </section>)}
+ </div>;
 }

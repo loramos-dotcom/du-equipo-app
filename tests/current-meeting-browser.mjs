@@ -38,6 +38,7 @@ await context.route(origin+'/api/**',async route=>{
  await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
 });
 const selector=()=>page.getByRole('group',{name:'Seleccionar semana',exact:true}),personPicker=()=>page.getByRole('group',{name:'Persona del equipo',exact:true}),review=()=>page.getByRole('region',{name:'Semana revisada',exact:true}),planning=()=>page.getByRole('region',{name:'Tareas planificadas',exact:true}),form=()=>page.locator('dialog.form-dialog');
+const teamPriorities=()=>page.getByRole('region',{name:'Prioridades del equipo',exact:true});
 const person=id=>personPicker().getByRole('button',{name:id==='all'?'Todo el equipo':state.data.members.find(member=>member.id===id).name,exact:true});
 const reviewRow=title=>review().getByRole('article').filter({has:page.getByRole('button',{name:title,exact:true})});
 async function check(name,fn){await fn();passed.push(name);console.log('PASS '+name);}
@@ -51,6 +52,13 @@ try{
  await check('Una reunión antigua no controla la vista inicial y consultar no crea otra reunión',async()=>{
   await periods(previous,current);assert.equal(await selector().locator('strong').textContent(),rangeLabel(weekStart(displayToday)));assert.equal(commands.length,0);assert.equal(state.data.meetings.length,1);assert.deepEqual(state.data.meetings[0],historical);
   await review().getByRole('heading',{name:'Semana pasada',exact:true}).waitFor();await page.getByRole('heading',{name:'Esta semana',exact:true}).waitFor();
+  const [prioritiesBox,reviewBox,planningBox]=await Promise.all([teamPriorities().boundingBox(),review().boundingBox(),planning().boundingBox()]);
+  assert.ok(prioritiesBox&&reviewBox&&planningBox);
+  assert.ok(prioritiesBox.y+prioritiesBox.height<=reviewBox.y);
+  assert.ok(Math.abs(reviewBox.y-planningBox.y)<=1&&Math.abs(reviewBox.height-planningBox.height)<=1);
+  assert.ok(Math.abs(prioritiesBox.width-(planningBox.x+planningBox.width-reviewBox.x))<=1);
+  const [reviewRowBox,planningRowBox]=await Promise.all([review().getByRole('article').first().boundingBox(),planning().getByRole('article').first().boundingBox()]);
+  assert.ok(reviewRowBox&&planningRowBox&&Math.abs(reviewRowBox.y-planningRowBox.y)<=1);
   assert.equal(await page.getByRole('button',{name:'Agregar prioridad del equipo',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Iniciar reunión',exact:true}).count(),0);
   await page.screenshot({path:'test-results/portfolio-current-meeting-preview.png',fullPage:true});
  });
@@ -140,7 +148,13 @@ try{
  await check('Un integrante ve los períodos actuales y el diseño móvil no desborda',async()=>{
   actor='persona05';await page.reload();await selector().waitFor();await periods(current,next);assert.equal(await page.getByRole('button',{name:'Nueva reunión',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Agregar prioridad del equipo',exact:true}).count(),0);
   await person('persona01').click();assert.equal(await page.getByRole('button',{name:'Planificar tarea',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Registrar resultado',exact:true}).count(),0);
-  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await page.screenshot({path:'test-results/portfolio-current-meeting-mobile.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelector('.sidebar')?.getBoundingClientRect().right<=1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  const [prioritiesBox,reviewBox,planningBox]=await Promise.all([teamPriorities().boundingBox(),review().boundingBox(),planning().boundingBox()]);
+  assert.ok(prioritiesBox&&reviewBox&&planningBox&&prioritiesBox.y+prioritiesBox.height<=reviewBox.y&&reviewBox.y+reviewBox.height<=planningBox.y);
+  assert.ok(Math.abs(prioritiesBox.width-reviewBox.width)<=1&&Math.abs(reviewBox.width-planningBox.width)<=1);
+  await page.screenshot({path:'test-results/portfolio-current-meeting-mobile.png',fullPage:true});
  });
  assert.deepEqual(state.data.meetings.find(meeting=>meeting.id==='m1'),historical);assert.equal(JSON.stringify(state.snapshots),snapshots);
  await check('Arrastrar una tarea semanal guarda una prioridad vinculada, incluso sin una reunión abierta',async()=>{
