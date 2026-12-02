@@ -1,0 +1,267 @@
+.project-editor.form-dialog.editor-modal[open] {
+  --editor-gutter: 26px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(760px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(865px, calc(100dvh - 24px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+
+.project-editor.form-dialog.editor-modal > .editor-header {
+  align-items: flex-start;
+  min-height: 0;
+  padding: 20px var(--editor-gutter) 18px;
+  padding-inline-start: calc(var(--editor-gutter) - 4px);
+  border: 0;
+  border-inline-start: 4px solid var(--blue);
+  background: var(--blue-soft);
+}
+
+.project-editor .project-editor-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.project-editor .project-editor-kicker > span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
+  color: #fff;
+  background: var(--blue);
+}
+
+.project-editor.form-dialog.editor-modal .editor-header h2 {
+  margin-top: 8px;
+  font-size: 23px;
+}
+
+.project-editor .editor-header h2:focus {
+  outline: none;
+}
+
+.project-editor.form-dialog.editor-modal > .editor-form {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.project-editor-body {
+  min-height: 0;
+  padding: 22px var(--editor-gutter) 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.project-editor.form-dialog.editor-modal :is(.project-editor-main, .project-editor-management) {
+  grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.project-editor :is(.project-editor-name, .project-editor-parent) {
+  grid-column: 1 / -1;
+}
+
+.project-editor.form-dialog.editor-modal .project-editor-name input {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.project-editor :is(.form-grid, .date-groups) label {
+  min-width: 0;
+}
+
+.project-editor .project-editor-visibility {
+  min-width: 0;
+  margin: 21px 0 22px;
+  padding: 0;
+  border: 0;
+}
+
+.project-editor-visibility legend {
+  padding: 0;
+  margin-block-end: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.project-editor-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.project-editor-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.project-editor-area:has(input:checked) {
+  border-color: var(--area-border);
+  color: var(--area-ink);
+  background: var(--area-bg);
+}
+
+.project-editor-area:has(input:enabled):hover {
+  border-color: var(--area-accent);
+}
+
+.project-editor-area:has(input:disabled) {
+  cursor: default;
+}
+
+.project-editor.form-dialog.editor-modal .project-editor-area input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--area-accent);
+}
+
+.project-editor-area small {
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--area-border);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.project-editor-section {
+  border-block-start: 1px solid var(--line);
+}
+
+.project-editor-section:last-child {
+  border-block-end: 1px solid var(--line);
+}
+
+.project-editor-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.project-editor-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.project-editor-section > summary:hover,
+.project-editor-section[open] > summary {
+  background: var(--blue-soft);
+}
+
+.project-editor-section > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.project-editor-section > summary svg {
+  flex: none;
+  color: var(--blue);
+}
+
+.project-editor-section > summary svg:last-child {
+  margin-inline-start: auto;
+}
+
+.project-editor-section[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.project-editor-section-content {
+  padding-block: 15px 18px;
+}
+
+.project-editor-section-content > p,
+.project-editor-section-content > .education-system-editor-section > p {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-editor .date-groups fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 7px;
+}
+
+.project-editor .date-groups fieldset > label:last-child {
+  grid-column: 1 / -1;
+}
+
+.project-editor .editable-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  border-radius: 7px;
+}
+
+.project-editor .update-row > label:last-of-type {
+  grid-column: 1 / 3;
+}
+
+.project-editor .step-row > label:last-of-type {
+  grid-column: 2;
+}
+
+.project-editor .update-row .row-detail,
+.project-editor .step-row .row-detail {
+  grid-column: 1 / -1;
+}
+
+.project-editor .row-delete {
+  align-self: end;
+}
+
+.project-editor.form-dialog.editor-modal .editor-footer {
+  position: static;
+  margin: 0;
+  padding: 13px var(--editor-gutter);
+  border-block-start: 1px solid var(--line);
+  background: #fff;
+}
+
+.project-editor .editor-footer .editor-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 9px 12px;
+}
+
+@media (max-width: 580px) {
+  .project-editor.form-dialog.editor-modal[open] {
+    --editor-gutter: 16px;
+  }
+
+  .project-editor.form-dialog.editor-modal :is(.project-editor-main, .project-editor-management) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .project-editor :is(.project-editor-main > label:nth-child(2), .project-editor-management > label:first-child) {
+    grid-column: 1 / -1;
+  }
+
+  .project-editor .date-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
