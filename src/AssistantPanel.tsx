@@ -23,7 +23,7 @@ function validReferences(value:unknown):AssistantReference[]{return Array.isArra
 
 export default function AssistantPanel({open,actorId,onClose,onOpen,onRefresh,onUnauthorized}:Props){
  const titleId=useId(),audioNoteId=useId(),inputId=useId(),dialog=useRef<HTMLDialogElement>(null),scroll=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null);
- const [status,setStatus]=useState<AssistantStatus|null>(null),[session,setSession]=useState<AssistantSession>(emptySession),[references,setReferences]=useState<AssistantReference[]>([]),[draft,setDraft]=useState(''),[section,setSection]=useState<'chat'|'activity'>('chat'),[busy,setBusy]=useState<Busy>(null),[audio,setAudio]=useState<AudioState>('idle'),[clock,setClock]=useState(Date.now()),[error,setError]=useState(''),[notice,setNotice]=useState(''),[pendingText,setPendingText]=useState(''),[sensitiveChecked,setSensitiveChecked]=useState(false);
+ const [status,setStatus]=useState<AssistantStatus|null>(null),[session,setSession]=useState<AssistantSession>(emptySession),[draft,setDraft]=useState(''),[section,setSection]=useState<'chat'|'activity'>('chat'),[busy,setBusy]=useState<Busy>(null),[audio,setAudio]=useState<AudioState>('idle'),[clock,setClock]=useState(Date.now()),[error,setError]=useState(''),[notice,setNotice]=useState(''),[pendingText,setPendingText]=useState(''),[sensitiveChecked,setSensitiveChecked]=useState(false);
  const mounted=useRef(false),isOpen=useRef(open),busyRef=useRef<Busy>(null),requests=useRef(new Set<AbortController>()),recording=useRef<Recording|null>(null),audioGeneration=useRef(0),lastSend=useRef<{id:string;text:string}|null>(null);
  const callbacks=useRef({onClose,onOpen,onRefresh,onUnauthorized});callbacks.current={onClose,onOpen,onRefresh,onUnauthorized};isOpen.current=open;
  const canUpdate=()=>mounted.current&&isOpen.current;
@@ -54,8 +54,6 @@ export default function AssistantPanel({open,actorId,onClose,onOpen,onRefresh,on
   if(!next||!Array.isArray(next.messages)||!Array.isArray(next.operations)||!('pending' in next))throw new AssistantError(503);
   if(!canUpdate())return;
   setSession({messages:next.messages,operations:next.operations,pending:next.pending});
-  const recent=[...next.operations].sort((a,b)=>String(b.at).localeCompare(String(a.at))).find(operation=>validReferences(operation.references).length);
-  setReferences(Array.isArray(value.references)?validReferences(value.references):next.messages.length?validReferences(recent?.references):[]);
  }
  async function loadSession(){
   const value=await request('');if(!canUpdate())return;
@@ -106,7 +104,7 @@ export default function AssistantPanel({open,actorId,onClose,onOpen,onRefresh,on
  }
  async function reset(){
   if(busyRef.current||audio!=='idle')return;changeBusy('reset');setError('');setNotice('');
-  try{const value=await request('/reset',{});if(!canUpdate())return;applySession(value);setDraft('');lastSend.current=null;setReferences([]);setSection('chat');setNotice('Conversación nueva. Tu actividad y el historial de los registros se conservan.');}
+  try{const value=await request('/reset',{});if(!canUpdate())return;applySession(value);setDraft('');lastSend.current=null;setSection('chat');setNotice('Conversación nueva. Tu actividad y el historial de los registros se conservan.');}
   catch(error){if(canUpdate()&&!aborted(error))setError(error instanceof AssistantError?error.message:'No pudimos iniciar una conversación nueva.');}
   finally{if(canUpdate()){changeBusy(null);input.current?.focus();}}
  }
@@ -165,7 +163,6 @@ export default function AssistantPanel({open,actorId,onClose,onOpen,onRefresh,on
     {!session.messages.length&&!pendingText&&<div className="assistant-empty"><span className="section-kicker">TRABAJEMOS EN EQUIPO</span><h3>¿Qué necesitás hacer?</h3><p>Consultá tus pendientes, buscá un proyecto o pedí registrar un cambio.</p><div className="assistant-examples">{['¿Qué tareas tengo pendientes?','Buscá un proyecto por nombre','Quiero crear una tarea'].map(example=><button type="button" key={example} disabled={!status?.enabled||working} onClick={()=>{setDraft(example);input.current?.focus();}}>{example}<ArrowUpRight size={13}/></button>)}</div></div>}
     <div className="assistant-messages" role="log" aria-label="Mensajes de tu conversación" aria-live="polite" aria-relevant="additions">{session.messages.map(message=><article key={message.id} className={'assistant-message assistant-message--'+(message.role==='user'?'user':'answer')}><div className="assistant-message-meta"><strong>{message.role==='user'?'Vos':'Asistente DU'}</strong><time dateTime={message.at}>{timeLabel(message.at)}</time></div><div className="assistant-message-text"><RichText value={message.text}/></div></article>)}{pendingText&&<article className="assistant-message assistant-message--user"><div className="assistant-message-meta"><strong>Vos</strong><span>Enviando…</span></div><div className="assistant-message-text"><RichText value={pendingText}/></div></article>}</div>
     {busy==='message'&&<p className="assistant-progress" role="status"><LoaderCircle size={15} className="spin"/>Consultando tu espacio de trabajo…</p>}
-    {!pending&&references.length>0&&<aside className="assistant-related"><h3>Registros relacionados</h3>{links(references)}</aside>}
     {pending&&<ProposalPreview proposal={pending} expired={expired} busy={!!busy} checked={sensitiveChecked} onChecked={setSensitiveChecked} onConfirm={()=>void proposalAction('confirm')} onCancel={()=>void proposalAction('cancel')}/>}
    </>:<div className="assistant-operations"><div className="assistant-activity-intro"><h3>Tu actividad con el asistente</h3><p>Consultas, propuestas y cambios registrados en tu cuenta.</p></div>{operations.length?operations.map(operation=><article className="assistant-operation" key={operation.id}><div><span className="assistant-operation-kind">{operationLabels[operation.kind]??'Operación'}</span><span className={'badge '+(operation.status==='completed'?'green':operation.status==='failed'?'red':'muted')}>{statusLabels[operation.status]??'Registrado'}</span></div><p>{operation.summary}</p><time dateTime={operation.at}>{timeLabel(operation.at)}</time>{links(operation.references)}</article>):<p className="muted-text">Todavía no hay operaciones registradas.</p>}</div>}
   </div>

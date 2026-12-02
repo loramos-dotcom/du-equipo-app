@@ -54,8 +54,7 @@
 .assistant-message-text{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
 .assistant-message-text p{margin:0}.assistant-message-text .rich-text-line+.rich-text-line{margin-top:4px}
 .assistant-progress{display:flex;align-items:center;gap:7px;color:#607085;font-size:12px;line-height:1.6;margin:15px 0 0}
-.assistant-related{margin-top:20px;padding-top:15px;border-top:1px solid #d7e0e8}
-.assistant-related h3,.assistant-activity-intro h3{margin:0 0 10px;font-size:14px;line-height:1.4}
+.assistant-activity-intro h3{margin:0 0 10px;font-size:14px;line-height:1.4}
 .assistant-record-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
 .assistant-record-links button{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:7px 9px;border:1px solid #c9dce6;border-radius:5px;background:#f6fafc;color:#005d83;overflow-wrap:anywhere;text-align:left;font:inherit;font-size:11px;line-height:1.5;cursor:pointer}
 .assistant-record-links svg{flex-shrink:0}
